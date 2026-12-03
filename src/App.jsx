@@ -1356,11 +1356,27 @@ const calcMod  = s => Math.floor((s - 10) / 2);
 const fmtBono  = n => (n >= 0 ? `+${n}` : `${n}`);
 const calcProf = nivel => 2 + Math.floor((nivel - 1) / 4);
 
+// Detecta si el personaje tiene "Acción Ingeniosa" (Bardo N2 = Jack of All Trades PHB 2024):
+// +½ bono de comp. a habilidades sin competencia y a Iniciativa
+const tieneAccionIngeniosa = char => {
+  const nTotal = nivelTotal(char.progresion);
+  return char.progresion.some(p => p.clase === "Bardo" && (p.niveles || 0) >= 2)
+    && nTotal >= 2;
+};
+
 const habValor = (char, h) => {
+  const nTotal = nivelTotal(char.progresion);
   const base = calcMod(char[h.attr]);
-  const prof = calcProf(char.nivel);
-  const bonus = char.hab[h.id] ? (char.exp[h.id] ? prof * 2 : prof) : 0;
-  return base + bonus;
+  const prof = calcProf(nTotal);
+  if (char.hab[h.id]) {
+    // Con competencia (o maestría)
+    return base + (char.exp[h.id] ? prof * 2 : prof);
+  }
+  // Sin competencia: Acción Ingeniosa añade ½ prof (redondeado hacia abajo)
+  if (tieneAccionIngeniosa(char)) {
+    return base + Math.floor(prof / 2);
+  }
+  return base;
 };
 
 const salvValor = (char, a) =>
@@ -1712,8 +1728,11 @@ function TabCombate({ char, u }) {
   const modSab = calcMod(char.sab);
   const mod = modDes; // alias para Iniciativa y otros usos previos
 
-  // Defensa sin armadura según clase (solo cuando no hay armadura no-escudo equipada)
-  const tieneArmaEquipada = (char.armaduras || []).some(a => a.equipada && a.tipo !== "Escudo");
+  // Defensa sin armadura según clase (PHB 2024)
+  // Monje: 10+DES+SAB solo sin armadura NI escudo
+  // Bárbaro: 10+DES+CON sin armadura (escudo OK)
+  const tieneArmaEquipada  = (char.armaduras || []).some(a => a.equipada && a.tipo !== "Escudo");
+  const tieneEscudoEquipado = (char.armaduras || []).some(a => a.equipada && a.tipo === "Escudo");
   const clases   = char.progresion.map(p => p.clase);
   const subclases = char.progresion.map(p => p.subclase);
   const esMonje    = clases.includes("Monje");
@@ -1721,8 +1740,8 @@ function TabCombate({ char, u }) {
   const esDraconico = clases.includes("Hechicero") && subclases.includes("✦ Linaje Dracónico");
 
   const calcCADefecto = () => {
-    if (tieneArmaEquipada) return 10 + modDes; // la armadura equipada manda
-    if (esMonje)    return 10 + modDes + modSab;
+    if (tieneArmaEquipada) return 10 + modDes; // armadura equipada manda
+    if (esMonje && !tieneEscudoEquipado) return 10 + modDes + modSab;
     if (esBarbaro)  return 10 + modDes + modCon;
     if (esDraconico) return 13 + modDes;
     return 10 + modDes;
@@ -1730,7 +1749,8 @@ function TabCombate({ char, u }) {
   const caDefecto = calcCADefecto();
   const caHint = (() => {
     if (tieneArmaEquipada) return null;
-    if (esMonje)    return `10+DES+SAB (Monje)`;
+    if (esMonje && !tieneEscudoEquipado) return `10+DES+SAB (Monje)`;
+    if (esMonje && tieneEscudoEquipado)  return `10+DES (Monje+escudo)`;
     if (esBarbaro)  return `10+DES+CON (Bárbaro)`;
     if (esDraconico) return `13+DES (Dracónico)`;
     return null;
@@ -1767,17 +1787,23 @@ function TabCombate({ char, u }) {
                 )}
               </div>
             )},
-            { label: "Iniciativa", content: (
-              <div>
-                <div style={{ fontSize: 30, fontWeight: 700, color: P.gold,
-                  textAlign: "center", fontFamily: "Cinzel, serif" }}>
-                  {fmtBono(mod)}
+            { label: "Iniciativa", content: (() => {
+              const nTotal = nivelTotal(char.progresion);
+              const prof   = calcProf(nTotal);
+              const bonusAI = tieneAccionIngeniosa(char) ? Math.floor(prof / 2) : 0;
+              const iniciativa = mod + bonusAI;
+              return (
+                <div>
+                  <div style={{ fontSize: 30, fontWeight: 700, color: P.gold,
+                    textAlign: "center", fontFamily: "Cinzel, serif" }}>
+                    {fmtBono(iniciativa)}
+                  </div>
+                  <div style={{ fontSize: 10, color: P.textDim, textAlign: "center" }}>
+                    {bonusAI ? `DES${fmtBono(mod)}+½Prof` : `DES ${fmtBono(mod)}`}
+                  </div>
                 </div>
-                <div style={{ fontSize: 10, color: P.textDim, textAlign: "center" }}>
-                  DES {fmtBono(mod)}
-                </div>
-              </div>
-            )},
+              );
+            })()},
             { label: "Velocidad", content: (
               <Inp value={char.velocidad} onChange={v => u("velocidad", v)}
                 style={{ fontSize: 22, textAlign: "center", color: P.gold }} />
@@ -2814,10 +2840,11 @@ export default function DnDCreator() {
     // CA por defecto según clase (defensa sin armadura)
     const clasesExport   = char.progresion.map(p => p.clase);
     const subclasesExport = char.progresion.map(p => p.subclase);
-    const tieneArmaExport = (char.armaduras || []).some(a => a.equipada && a.tipo !== "Escudo");
+    const tieneArmaExport    = (char.armaduras || []).some(a => a.equipada && a.tipo !== "Escudo");
+    const tieneEscudoExport  = (char.armaduras || []).some(a => a.equipada && a.tipo === "Escudo");
     const caDefectoExport = (() => {
       if (tieneArmaExport) return 10 + md(char.des);
-      if (clasesExport.includes("Monje"))    return 10 + md(char.des) + md(char.sab);
+      if (clasesExport.includes("Monje") && !tieneEscudoExport) return 10 + md(char.des) + md(char.sab);
       if (clasesExport.includes("Bárbaro")) return 10 + md(char.des) + md(char.con);
       if (clasesExport.includes("Hechicero") && subclasesExport.includes("✦ Linaje Dracónico"))
         return 13 + md(char.des);
