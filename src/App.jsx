@@ -4610,6 +4610,7 @@ export default function DnDCreator() {
 <title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
   @page { size: 603pt 774pt; margin: 0; }
+  @page txt { size: A4; margin: 12mm 12mm 10mm; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
@@ -4623,25 +4624,24 @@ export default function DnDCreator() {
   }
   /* página de texto extra (pg3) */
   .txt-page {
-    page-break-before: always;
-    padding: 15mm 15mm 10mm;
+    page: txt; page-break-before: always;
     font-family: 'Book Antiqua', Palatino, Georgia, serif;
-    font-size: 8pt; color: #111;
+    font-size: 7pt; color: #111;
   }
-  .txt-h1 { font-size:11pt; font-weight:bold; color:#7b0000;
-            border-bottom:1pt solid #7b0000; margin-bottom:3mm; margin-top:5mm; text-transform:uppercase; letter-spacing:.08em; }
-  .txt-blk { margin-bottom:3mm; }
-  .txt-tit { font-size:9pt; font-weight:bold; color:#333; margin-bottom:1mm; }
-  .txt-tags { font-size:7pt; color:#555; margin-bottom:1mm; }
-  .txt-bod  { font-size:7.5pt; line-height:1.4; }
-  .txt-niv  { font-size:7pt; font-weight:bold; color:#7b0000; margin:.5mm 0; text-transform:uppercase; }
-  .txt-rasgo{ font-size:7.5pt; margin-left:3mm; margin-bottom:1mm; line-height:1.35; }
-  .txt-clase{ margin-bottom:4mm; }
+  .txt-h1 { font-size:9.5pt; font-weight:bold; color:#7b0000;
+            border-bottom:1pt solid #7b0000; margin-bottom:2mm; margin-top:4mm; text-transform:uppercase; letter-spacing:.08em; }
+  .txt-blk { margin-bottom:2mm; }
+  .txt-tit { font-size:8pt; font-weight:bold; color:#333; margin-bottom:1mm; }
+  .txt-tags { font-size:6.5pt; color:#555; margin-bottom:1mm; }
+  .txt-bod  { font-size:7pt; line-height:1.3; }
+  .txt-niv  { font-size:6.5pt; font-weight:bold; color:#7b0000; margin:.5mm 0; text-transform:uppercase; }
+  .txt-rasgo{ font-size:7pt; margin-left:3mm; margin-bottom:.8mm; line-height:1.3; }
+  .txt-clase{ margin-bottom:3mm; }
   .txt-muted{ color:#888; font-style:italic; }
   @media screen {
     body { background:#ccc; }
     .sheet-page { margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
-    .txt-page { background:#fff; max-width:603px; margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+    .txt-page { padding:12mm; background:#fff; max-width:794px; margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
   }
 </style>
 </head><body>
