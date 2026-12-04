@@ -2836,6 +2836,7 @@ export default function DnDCreator() {
     const profV = calcProf(nT);
     const md    = s => Math.floor((s - 10) / 2);
     const fm    = n => n >= 0 ? `+${n}` : `${n}`;
+    const esc   = s => (s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 
     const claseStr = char.progresion
       .filter(p => p.clase)
@@ -2865,355 +2866,503 @@ export default function DnDCreator() {
     const percPas = 10 + hv(HABS.find(h => h.id === "percepcion"));
     const dadosTxt = dadosGolpeTexto(char.progresion);
 
-    const atkRows = char.ataques.length
-      ? char.ataques.map(a =>
-          `<tr><td>${a.nombre||"—"}</td><td>${a.bono||"—"}</td><td>${a.dano||"—"}</td><td>${a.maestria||"—"}</td></tr>`
-        ).join("")
-      : `<tr><td colspan="4" style="color:#aaa;text-align:center;font-style:italic">Sin ataques registrados</td></tr>`;
+    // ── Helpers de habilidades por atributo ─────────────────────────────────
+    const habsDeAttr = attr => HABS.filter(h => h.attr === attr && h.id !== "percepcion" || h.attr === attr);
+    const rowHab = h => {
+      const exp = char.exp[h.id]; const comp = char.hab[h.id];
+      const dot = exp ? "◆" : comp ? "●" : "○";
+      const cls = exp ? "exp" : comp ? "comp" : "";
+      return `<div class="hrow"><span class="hdot ${cls}">${dot}</span><span class="hval">${fm(hv(h))}</span><span class="hnm">${h.nombre}</span></div>`;
+    };
+    const rowSalv = attr => {
+      const comp = char.salv[attr];
+      return `<div class="hrow"><span class="hdot ${comp?"comp":""}">${comp?"●":"○"}</span><span class="hval">${fm(sv(attr))}</span><span class="hnm">Tirada de salvación</span></div>`;
+    };
+    const attrBlock = (attr, label, hids) => {
+      const hlist = HABS.filter(h => hids.includes(h.id));
+      return `<div class="attrblk">
+        <div class="attrname">${label}</div>
+        <div class="attrrow">
+          <div class="attrmod">${fm(md(char[attr]))}</div>
+          <div class="attrscore"><div class="ascl">Puntuación</div><div class="ascv">${char[attr]}</div><div class="ascl">Modificador</div></div>
+        </div>
+        ${rowSalv(attr)}
+        ${hlist.map(rowHab).join("")}
+      </div>`;
+    };
 
-    const spellSlots = [1,2,3,4,5,6,7,8,9].map(n => {
-      const r = char.ranuras[n];
-      if (!r.max) return "";
-      return `<div class="slot-g"><span class="sl">Niv.${n}</span><span class="sv">${r.max - r.usadas}/${r.max}</span></div>`;
+    // ── Ataques ───────────────────────────────────────────────────────────────
+    const maxAtk = Math.max(char.ataques.length, 5);
+    const atkRows = Array.from({length: maxAtk}, (_, i) => {
+      const a = char.ataques[i];
+      return `<tr><td>${esc(a?.nombre||"")}</td><td>${esc(a?.bono||"")}</td><td>${esc(a?.dano||"")}</td><td>${esc(a?.tipo||"")}</td><td>${esc(a?.maestria||"")}</td></tr>`;
     }).join("");
 
-    const trucosPDF = char.conjuros.filter(c => c.v === 0).map(c => c.nombre).join(", ") || "—";
-    const conjurosPorNivel = [1,2,3,4,5,6,7,8,9].map(n => {
-      const grupo = char.conjuros.filter(c => c.v === n);
-      if (!grupo.length) return "";
-      return `<div style="margin-bottom:2mm"><strong style="color:#7b0000;font-size:6pt">Niv.${n}: </strong>`
-        + grupo.map(c => `${c.preparado ? "✦" : "○"} ${c.nombre}`).join(" · ")
-        + `</div>`;
+    // ── Rasgos de clase (texto para col3 pg1) ────────────────────────────────
+    const rasgosClaseTexto = char.progresion.filter(p=>p.clase).map(p => {
+      const rasgos = RASGOS_CLASE[p.clase] || {};
+      const sub    = p.subclase ? (RASGOS_SUBCLASE[p.subclase] || {}) : {};
+      const lineas = [];
+      for (let n = 1; n <= (p.niveles||0); n++) {
+        (rasgos[n]||[]).forEach(r => lineas.push(r));
+        (sub[n]||[]).forEach(r => lineas.push(r));
+      }
+      return `<div style="margin-bottom:1.5mm"><strong style="color:#7b0000;font-size:6pt;text-transform:uppercase">${esc(p.clase)}${p.subclase?` — ${esc(p.subclase)}`:""} (Niv.${p.niveles||0})</strong><br>${lineas.map(l=>`• ${esc(l)}`).join("<br>")}</div>`;
     }).join("");
 
-    const doteHtml = char.dotes.map(d =>
-      `<div style="margin-bottom:1mm"><strong style="color:#7b0000">${d.nombre}</strong>${d.desc ? `: ${d.desc}` : ""}</div>`
-    ).join("");
+    // ── Espacios de conjuro (pg2) ─────────────────────────────────────────────
+    const slotRows = [1,2,3,4,5,6,7,8,9].map(n => {
+      const r = char.ranuras[n]; if (!r.max) return "";
+      const gems = t => Array.from({length:t},()=>"◇").join(" ");
+      const used = Array.from({length:r.usadas},()=>'<span class="gem used">◆</span>').join("");
+      const free = Array.from({length:r.max - r.usadas},()=>'<span class="gem">◇</span>').join("");
+      return `<tr><td class="sln">Nivel ${n}</td><td class="slv">${r.max}</td><td class="slg">${used}${free}</td><td class="slv">${r.usadas}</td></tr>`;
+    }).filter(Boolean).join("") || `<tr><td colspan="4" style="color:#aaa;font-style:italic;text-align:center">Sin espacios de conjuro</td></tr>`;
 
-    const circle = (filled, exp) => exp ? "◆" : filled ? "●" : "○";
-    const dotCls  = (filled, exp) => exp ? "exp" : filled ? "filled" : "";
+    // ── Lista de conjuros (pg2) ───────────────────────────────────────────────
+    const todosConj = char.conjuros; // {v, nombre, preparado}
+    const conjFilas = todosConj.map(c => {
+      const datos = CONJUROS.find(x => x.nombre === c.nombre) || {};
+      const conc = (datos.dur||"").includes("Conc") ? "◆" : "◇";
+      const ritu = datos.ritual ? "◆" : "◇";
+      const mate = (datos.c||"").includes("M") ? "◆" : "◇";
+      return `<tr>
+        <td class="cn">${c.v === 0 ? "T" : c.v}</td>
+        <td class="cname">${c.preparado ? "◆" : "○"} ${esc(c.nombre)}</td>
+        <td class="ctime">${esc(datos.t||"")}</td>
+        <td class="calc">${esc(datos.alc||"")}</td>
+        <td class="ccrm">${conc}C ${ritu}R ${mate}M</td>
+        <td class="cnotes"></td>
+      </tr>`;
+    }).join("") || `<tr><td colspan="6" style="color:#aaa;font-style:italic;text-align:center">Sin conjuros registrados</td></tr>`;
+
+    // ── Página 3: textos de dotes ─────────────────────────────────────────────
+    const dotesTxt = char.dotes.length ? char.dotes.map(d => {
+      const datos = DATOS_DOTE[d.nombre] || {};
+      const desc  = datos.desc || d.desc || "Sin descripción.";
+      return `<div class="txt-blk"><div class="txt-tit">${esc(d.nombre)}</div><div class="txt-bod">${esc(desc)}</div></div>`;
+    }).join("") : "";
+
+    // ── Página 3: rasgos de clase (con texto completo de RASGOS_CLASE) ────────
+    const rasgosTextoLargo = char.progresion.filter(p=>p.clase).map(p => {
+      const rasgos = RASGOS_CLASE[p.clase] || {};
+      const sub    = p.subclase ? (RASGOS_SUBCLASE[p.subclase] || {}) : {};
+      const bloques = [];
+      for (let n = 1; n <= (p.niveles||0); n++) {
+        const rs = [...(rasgos[n]||[]), ...(sub[n]||[])];
+        if (rs.length) bloques.push(`<div class="txt-niv">Nivel ${n}</div>${rs.map(r=>`<div class="txt-rasgo">${esc(r)}</div>`).join("")}`);
+      }
+      return `<div class="txt-clase"><div class="txt-tit">${esc(p.clase)}${p.subclase?` — ${esc(p.subclase)}`:""}</div>${bloques.join("")}</div>`;
+    }).join("");
+
+    // ── Página 3: conjuros (textos completos) ─────────────────────────────────
+    const conjurosTxt = todosConj.map(c => {
+      const d = CONJUROS.find(x => x.nombre === c.nombre);
+      if (!d) return `<div class="txt-blk"><div class="txt-tit">${esc(c.nombre)}</div><div class="txt-bod txt-muted">Sin datos en la base de conjuros.</div></div>`;
+      const tags = [d.v===0?"Truco":`Niv.${d.v}`, d.esc, d.t, `Alcance: ${d.alc}`, d.dur].filter(Boolean).join(" · ");
+      const flags = [(d.dur||"").includes("Conc")?"Concentración":null, d.ritual?"Ritual":null].filter(Boolean).join(", ");
+      return `<div class="txt-blk">
+        <div class="txt-tit">${esc(d.nombre)}${c.preparado?" ◆":""}</div>
+        <div class="txt-tags">${esc(tags)}${flags?` · <em>${esc(flags)}</em>`:""} · Comp.: ${esc(d.c||"—")}</div>
+        <div class="txt-bod">${esc(d.d||"—")}</div>
+      </div>`;
+    }).join("");
+
+    const hayPg3 = dotesTxt || rasgosTextoLargo || conjurosTxt;
 
     const html = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8">
-<title>${char.nombre || "Personaje"} — D&amp;D 2024</title>
+<title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
-  @page { size: A4 portrait; margin: 7mm; }
+  @page { size: A4 portrait; margin: 6mm; }
   *{ box-sizing:border-box; margin:0; padding:0; }
-  body{ font-family:'Book Antiqua',Palatino,Georgia,serif; font-size:7.5pt; color:#111;
+  body{ font-family:'Book Antiqua',Palatino,Georgia,serif; font-size:7pt; color:#111;
         background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
 
-  .banner{ background:#7b0000; color:#fff; text-align:center; padding:2.5mm 0 2mm; margin-bottom:2mm; }
-  .banner h1{ font-size:13pt; letter-spacing:.3em; text-transform:uppercase; }
-  .banner p { font-size:5.5pt; letter-spacing:.4em; text-transform:uppercase; opacity:.85; margin-top:.5mm; }
+  /* ── Layout global ── */
+  .pg{ page-break-before:always; }
+  .row{ display:flex; gap:1.5mm; }
+  .col1{ width:52mm; flex-shrink:0; }
+  .col2{ width:50mm; flex-shrink:0; }
+  .col3{ flex:1; }
+  .col-left{ width:120mm; flex-shrink:0; }
+  .col-right{ flex:1; }
 
-  .char-header{ border:1.5pt solid #7b0000; margin-bottom:2mm; }
-  .char-name{ background:#7b0000; color:#fff; font-size:12pt; font-weight:bold;
-              padding:2mm 3mm; letter-spacing:.05em; }
-  .char-fields{ display:flex; flex-wrap:wrap; }
-  .cf{ flex:1; min-width:50pt; padding:1.5mm 2mm; border-right:.5pt solid #ddd; }
-  .cf:last-child{ border-right:none; }
-  .cf .lb{ display:block; font-size:5pt; color:#7b0000; text-transform:uppercase;
-            letter-spacing:.1em; margin-bottom:.5mm; }
-  .cf .vl{ font-size:8pt; font-weight:bold; }
+  /* ── Sección genérica ── */
+  .sec{ border:.7pt solid #555; margin-bottom:1.5mm; page-break-inside:avoid; }
+  .sec-t{ background:#333; color:#fff; font-size:5pt; text-transform:uppercase;
+           letter-spacing:.15em; padding:.7mm 1.5mm; font-weight:bold; }
+  .sec-b{ padding:1mm 1.5mm; }
 
-  .main{ display:flex; gap:2mm; align-items:flex-start; }
-  .c1{ width:44mm; flex-shrink:0; }
-  .c2{ width:50mm; flex-shrink:0; }
-  .c3{ flex:1; }
+  /* ── Header página 1 ── */
+  .hdr{ border:1pt solid #555; margin-bottom:1.5mm; }
+  .hdr-top{ display:flex; gap:0; }
+  .hdr-main{ flex:1; padding:1mm 2mm; }
+  .hdr-right{ display:flex; flex-direction:column; border-left:.7pt solid #ccc; }
+  .hdr-field{ display:flex; flex-wrap:wrap; gap:0; }
+  .hf{ padding:.8mm 1.5mm; border-right:.5pt solid #ddd; border-bottom:.5pt solid #ddd; }
+  .hf:last-child{ border-right:none; }
+  .hf .lb{ display:block; font-size:4.5pt; color:#7b0000; text-transform:uppercase;
+            letter-spacing:.1em; margin-bottom:.3mm; }
+  .hf .vl{ font-size:7.5pt; font-weight:bold; }
+  .pname{ font-size:13pt; font-weight:bold; letter-spacing:.05em; color:#111; margin-bottom:1mm; }
+  .nivel-box{ width:17mm; border-left:.7pt solid #ccc; display:flex; flex-direction:column;
+              align-items:center; justify-content:center; text-align:center; padding:2mm 1mm; }
+  .nivel-num{ font-size:18pt; font-weight:bold; line-height:1; }
+  .nivel-lbl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.1em; color:#7b0000; }
+  .hdr-stats{ display:flex; }
+  .hstat{ flex:1; border-left:.7pt solid #ccc; padding:1mm 1.5mm; text-align:center; }
+  .hstat .hl{ font-size:4pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
+              display:block; margin-bottom:.3mm; }
+  .hstat .hv{ font-size:11pt; font-weight:bold; }
+  .hstat .hsub{ display:flex; gap:2mm; justify-content:center; font-size:5pt; }
+  .hstat .hsub span{ display:flex; flex-direction:column; align-items:center; }
+  .dc-row{ display:flex; gap:1mm; justify-content:center; margin-top:.5mm; }
+  .dc{ width:3mm; height:3mm; border-radius:50%; border:.7pt solid currentColor; display:inline-block; }
+  .dc.f{ background:currentColor; }
 
-  .sec{ border:1pt solid #7b0000; margin-bottom:2mm; page-break-inside:avoid; }
-  .sec-t{ background:#7b0000; color:#fff; font-size:5.5pt; text-transform:uppercase;
-           letter-spacing:.15em; padding:1mm 2mm; font-weight:bold; }
-  .sec-b{ padding:1.5mm 2mm; }
+  /* ── Banner D&D ── */
+  .dnd-banner{ text-align:center; font-size:11pt; font-weight:bold; letter-spacing:.4em;
+               text-transform:uppercase; margin:1.5mm 0 1.5mm; border-top:.5pt solid #ccc;
+               border-bottom:.5pt solid #ccc; padding:.8mm 0; color:#111; }
 
-  .ip{ display:flex; gap:1.5mm; margin-bottom:2mm; }
-  .badge{ flex:1; border:1pt solid #7b0000; text-align:center; padding:1.5mm 1mm; }
-  .badge .bv{ font-size:13pt; font-weight:bold; display:block; line-height:1; }
-  .badge .bl{ font-size:5pt; text-transform:uppercase; color:#7b0000;
-               letter-spacing:.08em; display:block; margin-top:.5mm; }
+  /* ── Col1: atributos ── */
+  .badge-row{ display:flex; gap:1.5mm; margin-bottom:1.5mm; }
+  .badge{ flex:1; border:.7pt solid #555; text-align:center; padding:1mm; }
+  .badge .bv{ font-size:12pt; font-weight:bold; display:block; line-height:1; }
+  .badge .bl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
+              display:block; margin-top:.3mm; }
+  .attrblk{ border:.7pt solid #555; margin-bottom:1.5mm; padding:1mm; }
+  .attrname{ font-size:5pt; text-transform:uppercase; letter-spacing:.12em; color:#7b0000;
+             font-weight:bold; text-align:center; margin-bottom:.5mm; }
+  .attrrow{ display:flex; align-items:center; gap:1.5mm; margin-bottom:.5mm; }
+  .attrmod{ font-size:18pt; font-weight:bold; width:14mm; text-align:center;
+            border:.7pt solid #555; padding:.5mm; line-height:1; }
+  .attrscore{ font-size:5pt; }
+  .ascl{ color:#7b0000; text-transform:uppercase; letter-spacing:.08em; }
+  .ascv{ font-size:9pt; font-weight:bold; }
+  .hrow{ display:flex; align-items:center; gap:1mm; margin-bottom:.4mm; }
+  .hdot{ font-size:7pt; width:3mm; text-align:center; color:#bbb; flex-shrink:0; }
+  .hdot.comp{ color:#333; }
+  .hdot.exp{ color:#c8922a; }
+  .hval{ font-size:7pt; font-weight:bold; width:5.5mm; text-align:right; flex-shrink:0; }
+  .hnm{ font-size:6.5pt; }
+  .comp-box{ border:.7pt solid #555; padding:1mm 1.5mm; margin-top:1.5mm; }
+  .comp-tit{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.12em; color:#7b0000;
+             font-weight:bold; margin-bottom:.5mm; }
+  .comp-line{ font-size:6pt; margin-bottom:.3mm; }
+  .dia{ font-size:8pt; }
 
-  .attrs{ display:flex; flex-direction:column; gap:1.5mm; }
-  .abox{ border:1pt solid #7b0000; text-align:center; padding:1.5mm 1mm; }
-  .aname{ font-size:5pt; text-transform:uppercase; letter-spacing:.1em;
-           color:#7b0000; margin-bottom:.5mm; }
-  .amod{ font-size:18pt; font-weight:bold; line-height:1; }
-  .ascore{ display:inline-block; border:1pt solid #7b0000; font-size:8pt;
-            font-weight:bold; padding:.5mm 3mm; margin-top:1mm; }
+  /* ── Col3: combate ── */
+  .top-badges{ display:flex; gap:1.5mm; margin-bottom:1.5mm; }
+  .tbadge{ flex:1; border:.7pt solid #555; text-align:center; padding:1mm; }
+  .tbadge .tv{ font-size:12pt; font-weight:bold; display:block; line-height:1; }
+  .tbadge .tl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
+               display:block; margin-top:.3mm; }
+  table.atk{ width:100%; border-collapse:collapse; font-size:6.5pt; }
+  table.atk th{ background:#eee; color:#333; font-size:5pt; text-transform:uppercase;
+                letter-spacing:.08em; padding:.7mm 1.5mm; text-align:left;
+                border-bottom:.5pt solid #555; }
+  table.atk td{ padding:.5mm 1.5mm; border-bottom:.3pt solid #eee; }
+  .rasgo-caja{ min-height:40mm; }
+  .esp-dotes{ display:flex; gap:1.5mm; }
+  .esp-dotes>div{ flex:1; border:.7pt solid #555; min-height:18mm; }
 
-  .chk{ display:flex; align-items:center; gap:1.5mm; margin-bottom:.8mm; line-height:1.2; }
-  .dot{ font-size:7pt; width:3.5mm; text-align:center; flex-shrink:0; color:#ccc; }
-  .dot.filled{ color:#7b0000; }
-  .dot.exp{ color:#c8922a; font-weight:bold; }
-  .cv{ font-size:7.5pt; font-weight:bold; width:6mm; text-align:right; flex-shrink:0; }
-  .cn{ font-size:7pt; }
-  .at{ color:#aaa; font-size:6pt; }
+  /* ── Página 2: magia ── */
+  .aptitud-row{ display:flex; gap:3mm; margin-bottom:1.5mm; flex-wrap:wrap; }
+  .aptitud-item{ }
+  .apt-l{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.08em; display:block; }
+  .apt-v{ font-size:9pt; font-weight:bold; }
+  table.slots{ width:100%; border-collapse:collapse; font-size:6.5pt; margin-bottom:1.5mm; }
+  table.slots th{ background:#eee; font-size:5pt; text-transform:uppercase; letter-spacing:.08em;
+                  padding:.5mm 1.5mm; text-align:left; border-bottom:.5pt solid #555; color:#333; }
+  table.slots td{ padding:.5mm 1.5mm; border-bottom:.3pt solid #eee; }
+  .sln{ font-weight:bold; width:14mm; }
+  .slv{ width:12mm; text-align:center; }
+  .slg{ }
+  .gem{ font-size:8pt; color:#555; }
+  .gem.used{ color:#c8922a; }
+  table.conj{ width:100%; border-collapse:collapse; font-size:6pt; }
+  table.conj th{ background:#eee; font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em;
+                 padding:.5mm 1mm; text-align:left; border-bottom:.5pt solid #555; color:#333; }
+  table.conj td{ padding:.4mm 1mm; border-bottom:.2pt solid #eee; vertical-align:top; }
+  .cn{ width:5mm; text-align:center; font-weight:bold; }
+  .cname{ width:35mm; }
+  .ctime{ width:20mm; }
+  .calc{ width:16mm; }
+  .ccrm{ width:18mm; font-size:5pt; letter-spacing:.05em; }
+  .cnotes{ }
 
-  .ctop{ display:flex; gap:1.5mm; margin-bottom:2mm; }
-  .cbadge{ flex:1; border:1pt solid #7b0000; text-align:center; padding:1.5mm 1mm; }
-  .cbadge .val{ font-size:13pt; font-weight:bold; }
-  .cbadge .lbl{ font-size:5pt; text-transform:uppercase; color:#7b0000;
-                letter-spacing:.08em; display:block; margin-top:.5mm; }
+  /* ── Col derecha pg2 ── */
+  .aspecto{ border:.7pt solid #555; min-height:35mm; margin-bottom:1.5mm; }
+  .hist-sec{ border:.7pt solid #555; margin-bottom:1.5mm; padding:1mm; min-height:12mm; }
+  .hist-t{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.12em;
+           font-weight:bold; margin-bottom:.5mm; }
+  .hist-v{ font-size:6.5pt; line-height:1.4; white-space:pre-wrap; }
+  .coins{ display:flex; gap:1mm; flex-wrap:wrap; }
+  .coin{ border:.5pt solid #aaa; padding:.3mm 1mm; text-align:center; min-width:8mm; }
+  .coinv{ font-weight:bold; font-size:7.5pt; }
+  .coink{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; }
 
-  .hpg{ display:flex; gap:1.5mm; margin-bottom:1mm; }
-  .hpb{ flex:1; border:1pt solid #aaa; padding:1mm 1.5mm; }
-  .hpb .hl{ font-size:5pt; color:#7b0000; text-transform:uppercase;
-             letter-spacing:.08em; display:block; margin-bottom:.5mm; }
-  .hpb .hv{ font-size:12pt; font-weight:bold; }
+  /* ── Página 3: textos ── */
+  .txt-h1{ font-size:9pt; font-weight:bold; text-transform:uppercase; letter-spacing:.15em;
+           border-bottom:.7pt solid #555; padding-bottom:1mm; margin-bottom:2mm; color:#7b0000; }
+  .txt-blk{ margin-bottom:3mm; page-break-inside:avoid; }
+  .txt-tit{ font-size:8pt; font-weight:bold; color:#7b0000; margin-bottom:.5mm; }
+  .txt-tags{ font-size:5.5pt; color:#555; margin-bottom:.5mm; }
+  .txt-bod{ font-size:7pt; line-height:1.5; }
+  .txt-muted{ color:#aaa; font-style:italic; }
+  .txt-clase{ margin-bottom:3mm; page-break-inside:avoid; }
+  .txt-niv{ font-size:5.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.1em;
+            font-weight:bold; margin:.8mm 0 .3mm; }
+  .txt-rasgo{ font-size:7pt; line-height:1.4; padding-left:2mm; }
 
-  table.atk{ width:100%; border-collapse:collapse; font-size:7pt; }
-  table.atk th{ background:#f5ece4; color:#7b0000; font-size:5.5pt; text-transform:uppercase;
-                letter-spacing:.08em; padding:1mm 1.5mm; text-align:left;
-                border-bottom:.5pt solid #7b0000; }
-  table.atk td{ padding:.8mm 1.5mm; border-bottom:.3pt solid #eee; }
-  table.atk tr:last-child td{ border-bottom:none; }
-
-  .slot-row{ display:flex; flex-wrap:wrap; gap:1.5mm; margin-bottom:1.5mm; }
-  .slot-g{ border:.5pt solid #7b0000; padding:.5mm 1mm; text-align:center; min-width:11mm; }
-  .sl{ font-size:5pt; color:#7b0000; display:block; text-transform:uppercase; }
-  .sv{ font-size:8pt; font-weight:bold; }
-
-  .coins{ display:flex; gap:1.5mm; flex-wrap:wrap; margin-bottom:1.5mm; }
-  .coin{ border:.5pt solid #aaa; padding:.5mm 1.5mm; text-align:center; min-width:8mm; }
-  .coinv{ font-weight:bold; font-size:8pt; }
-  .coink{ font-size:5pt; color:#7b0000; text-transform:uppercase; }
-
-  .dcrow{ display:flex; gap:1.5mm; align-items:center; margin-bottom:.8mm; }
-  .dcc{ width:3.5mm; height:3.5mm; border-radius:50%; border:.8pt solid currentColor;
-         display:inline-block; }
-  .dcc.f{ background:currentColor; }
-
-  .pgrid{ display:flex; gap:1.5mm; margin-top:2mm; }
-  .pbox{ flex:1; border:1pt solid #7b0000; }
-  .pt{ background:#7b0000; color:#fff; font-size:5pt; text-transform:uppercase;
-       letter-spacing:.1em; padding:.8mm 1.5mm; font-weight:bold; }
-  .pb{ padding:1.5mm; font-size:7pt; min-height:10mm; line-height:1.4; }
-
-  .two{ display:flex; gap:2mm; }
-  .two>*{ flex:1; }
-  .txt{ font-size:7pt; line-height:1.5; white-space:pre-wrap; word-break:break-word; }
-  .muted{ color:#aaa; font-style:italic; }
-  .pb2{ page-break-before:always; }
-
-  @media print{
-    body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-  }
+  @media print{ body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 </style></head><body>
 
-<div class="banner">
-  <h1>⚔ Hoja de Personaje</h1>
-  <p>Dungeons &amp; Dragons · Edición 2024</p>
-</div>
+<!-- ═══════════════════════════════════════ PÁGINA 1 ═══════════════════════════════════════ -->
 
-<div class="char-header">
-  <div class="char-name">${char.nombre || "Sin nombre"}</div>
-  <div class="char-fields">
-    <div class="cf" style="flex:2"><span class="lb">Clase y Nivel</span><span class="vl">${claseStr}</span></div>
-    <div class="cf"><span class="lb">Nivel Total</span><span class="vl">${nT}</span></div>
-    <div class="cf"><span class="lb">Trasfondo</span><span class="vl">${char.trasfondo || "—"}</span></div>
-    <div class="cf"><span class="lb">Jugador</span><span class="vl">${char.jugador || "—"}</span></div>
-    <div class="cf"><span class="lb">Especie</span><span class="vl">${char.especie || "—"}</span></div>
-    <div class="cf"><span class="lb">Alineamiento</span><span class="vl">${char.alineamiento || "—"}</span></div>
-    <div class="cf"><span class="lb">XP</span><span class="vl">${char.xp}</span></div>
+<!-- Header superior (imita el oficial) -->
+<div class="hdr">
+  <div class="hdr-top">
+    <div class="hdr-main">
+      <div class="pname">${esc(char.nombre||"Sin nombre")}</div>
+      <div class="hdr-field">
+        <div class="hf" style="flex:2"><span class="lb">Trasfondo</span><span class="vl">${esc(char.trasfondo||"—")}</span></div>
+        <div class="hf" style="flex:3"><span class="lb">Clase</span><span class="vl">${esc(claseStr)}</span></div>
+        <div class="hf"><span class="lb">Jugador</span><span class="vl">${esc(char.jugador||"—")}</span></div>
+      </div>
+      <div class="hdr-field">
+        <div class="hf" style="flex:2"><span class="lb">Especie</span><span class="vl">${esc(char.especie||"—")}</span></div>
+        <div class="hf" style="flex:3"><span class="lb">Subclase</span><span class="vl">${esc(char.progresion.map(p=>p.subclase).filter(Boolean).join(" / ")||"—")}</span></div>
+        <div class="hf"><span class="lb">PX</span><span class="vl">${char.xp}</span></div>
+      </div>
+    </div>
+    <div class="nivel-box">
+      <div class="nivel-num">${nT}</div>
+      <div class="nivel-lbl">Nivel</div>
+    </div>
+    <div class="hdr-stats">
+      <div class="hstat" style="min-width:18mm">
+        <span class="hl">Clase de Armadura</span>
+        <div class="hv">${char.ca || caDefectoExport}</div>
+      </div>
+      <div class="hstat" style="min-width:30mm">
+        <span class="hl">Puntos de Golpe</span>
+        <div class="hsub">
+          <span><span style="font-size:4pt;color:#7b0000">Temp.</span><strong>${char.pvTemp||0}</strong></span>
+          <span><span style="font-size:4pt;color:#7b0000">Actuales</span><strong>${char.pvActuales}</strong></span>
+          <span><span style="font-size:4pt;color:#7b0000">Máx.</span><strong>${char.pvMax}</strong></span>
+        </div>
+      </div>
+      <div class="hstat" style="min-width:20mm">
+        <span class="hl">Dados de Golpe</span>
+        <div style="font-size:7pt;font-weight:bold">${esc(dadosTxt)}</div>
+        <div style="font-size:4.5pt;color:#7b0000">${char.dadoGolpeUsado} gastados · ${nT} máx.</div>
+      </div>
+      <div class="hstat" style="min-width:22mm">
+        <span class="hl">Salvaciones contra Muerte</span>
+        <div style="font-size:4.5pt;margin-bottom:.3mm">
+          <span style="color:#2a7a2a">Éxitos</span>
+          <div class="dc-row" style="color:#2a7a2a">
+            ${[1,2,3].map(i=>`<div class="dc ${i<=char.muerteExito?"f":""}" style="color:#2a7a2a"></div>`).join("")}
+          </div>
+        </div>
+        <div style="font-size:4.5pt">
+          <span style="color:#7b0000">Fallos</span>
+          <div class="dc-row" style="color:#7b0000">
+            ${[1,2,3].map(i=>`<div class="dc ${i<=char.muerteFallo?"f":""}" style="color:#7b0000"></div>`).join("")}
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
-<div class="main">
+<div class="dnd-banner">Dungeons &amp; Dragons</div>
 
-  <!-- Columna 1: Características -->
-  <div class="c1">
-    <div class="ip">
-      <div class="badge">
-        <span class="bv">${char.inspiracion ? "✦" : "○"}</span>
-        <span class="bl">Inspiración</span>
-      </div>
+<div class="row" style="align-items:flex-start">
+
+  <!-- ── Columna 1: Bonif + Inspiración + FUE / DES / CON + Competencias ── -->
+  <div class="col1">
+    <div class="badge-row">
       <div class="badge">
         <span class="bv">${fm(profV)}</span>
-        <span class="bl">Competencia</span>
+        <span class="bl">Bonif. Competencia</span>
       </div>
     </div>
-    <div class="sec">
-      <div class="sec-t">Características</div>
-      <div class="sec-b">
-        <div class="attrs">
-          ${ATTRS.map(a => `
-          <div class="abox">
-            <div class="aname">${ATTR_NOMBRE[a]}</div>
-            <div class="amod">${fm(md(char[a]))}</div>
-            <div class="ascore">${char[a]}</div>
-          </div>`).join("")}
-        </div>
-      </div>
+    ${attrBlock("fue","Fuerza",["atletismo"])}
+    ${attrBlock("des","Destreza",["acrobacias","juego_manos","sigilo"])}
+    ${attrBlock("con","Constitución",[])}
+    <div class="badge" style="margin-bottom:1.5mm">
+      <span class="bv">${char.inspiracion?"★":"☆"}</span>
+      <span class="bl">Inspiración Heroica</span>
     </div>
-    <div class="sec">
+    <div class="comp-box">
+      <div class="comp-tit">Entrenamiento y competencias con equipo</div>
+      <div class="comp-line"><strong>Armaduras: </strong>
+        ${["Ligeras","Medias","Pesadas","Escudos"].map(t=>`<span class="dia">◇</span> ${t}`).join(" ")}
+      </div>
+      <div class="comp-line"><strong>Armas: </strong>${esc(char.proficiencias||"")}</div>
+      <div class="comp-line" style="min-height:4mm"><strong>Herramientas: </strong></div>
+    </div>
+  </div>
+
+  <!-- ── Columna 2: INT / SAB / CAR ── -->
+  <div class="col2">
+    ${attrBlock("int","Inteligencia",["conocimiento_arcano","historia","investigacion","naturaleza","religion"])}
+    ${attrBlock("sab","Sabiduría",["medicina","percepcion","perspicacia","supervivencia","trato_animales"])}
+    ${attrBlock("car","Carisma",["engano","interpretacion","intimidacion","persuasion"])}
+    <div class="sec" style="margin-top:1mm">
       <div class="sec-t">Percepción Pasiva</div>
-      <div class="sec-b" style="text-align:center;font-size:16pt;font-weight:bold">${percPas}</div>
+      <div class="sec-b" style="text-align:center;font-size:14pt;font-weight:bold">${percPas}</div>
     </div>
-    <div class="sec">
-      <div class="sec-t">Proficiencias y Lenguas</div>
-      <div class="sec-b">
-        <div class="txt">${char.proficiencias || ""}</div>
-        ${char.lenguas ? `<div class="txt" style="margin-top:1mm"><em>Lenguas:</em> ${char.lenguas}</div>` : ""}
-        ${!char.proficiencias && !char.lenguas ? `<span class="muted">—</span>` : ""}
-      </div>
-    </div>
+    ${char.lenguas?`<div class="sec"><div class="sec-t">Idiomas</div><div class="sec-b" style="font-size:6.5pt">${esc(char.lenguas)}</div></div>`:""}
   </div>
 
-  <!-- Columna 2: Salvaciones y Habilidades -->
-  <div class="c2">
-    <div class="sec">
-      <div class="sec-t">Tiradas de Salvación</div>
-      <div class="sec-b">
-        ${ATTRS.map(a => `
-        <div class="chk">
-          <span class="dot ${char.salv[a] ? "filled" : ""}">${char.salv[a] ? "●" : "○"}</span>
-          <span class="cv">${fm(sv(a))}</span>
-          <span class="cn">${ATTR_NOMBRE[a]}</span>
-        </div>`).join("")}
-      </div>
-    </div>
-    <div class="sec">
-      <div class="sec-t">Habilidades &nbsp;<span style="font-size:4.5pt;letter-spacing:0">● Comp. ◆ Maestría</span></div>
-      <div class="sec-b">
-        ${HABS.map(h => `
-        <div class="chk">
-          <span class="dot ${dotCls(char.hab[h.id], char.exp[h.id])}">${circle(char.hab[h.id], char.exp[h.id])}</span>
-          <span class="cv">${fm(hv(h))}</span>
-          <span class="cn">${h.nombre} <span class="at">(${ATTR_CORTO[h.attr]})</span></span>
-        </div>`).join("")}
-      </div>
-    </div>
-  </div>
-
-  <!-- Columna 3: Combate, Ataques, Equipo -->
-  <div class="c3">
-    <div class="ctop">
-      <div class="cbadge"><span class="val">${char.ca || caDefectoExport}</span><span class="lbl">Clase de Armadura</span></div>
-      <div class="cbadge"><span class="val">${fm(md(char.des))}</span><span class="lbl">Iniciativa</span></div>
-      <div class="cbadge"><span class="val">${char.velocidad}</span><span class="lbl">Velocidad</span></div>
+  <!-- ── Columna 3: combate + ataques + rasgos + especie + dotes ── -->
+  <div class="col3">
+    <div class="top-badges">
+      <div class="tbadge"><span class="tv">${fm(md(char.des))}</span><span class="tl">Iniciativa</span></div>
+      <div class="tbadge"><span class="tv">${esc(char.velocidad||"—")}</span><span class="tl">Velocidad</span></div>
+      <div class="tbadge"><span class="tv">M</span><span class="tl">Tamaño</span></div>
+      <div class="tbadge"><span class="tv">${percPas}</span><span class="tl">Percepción Pasiva</span></div>
     </div>
 
     <div class="sec">
-      <div class="sec-t">Puntos de Golpe</div>
-      <div class="sec-b">
-        <div class="hpg">
-          <div class="hpb"><span class="hl">Máximo</span><span class="hv">${char.pvMax}</span></div>
-          <div class="hpb"><span class="hl">Actuales</span><span class="hv">${char.pvActuales}</span></div>
-          <div class="hpb"><span class="hl">Temporales</span><span class="hv">${char.pvTemp}</span></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="two" style="margin-bottom:2mm">
-      <div class="sec" style="margin-bottom:0">
-        <div class="sec-t">Dados de Golpe</div>
-        <div class="sec-b">
-          <div style="font-size:7pt;margin-bottom:.5mm">${dadosTxt}</div>
-          <div style="font-size:6pt;color:#7b0000">Usados: ${char.dadoGolpeUsado} / Total: ${nT}</div>
-        </div>
-      </div>
-      <div class="sec" style="margin-bottom:0">
-        <div class="sec-t">Tiradas de Muerte</div>
-        <div class="sec-b">
-          <div class="dcrow" style="color:#2a7a2a">
-            <span style="font-size:6pt;width:9mm">Éxitos</span>
-            ${[1,2,3].map(i => `<div class="dcc ${i <= char.muerteExito ? "f" : ""}" style="color:#2a7a2a"></div>`).join("")}
-          </div>
-          <div class="dcrow" style="color:#7b0000">
-            <span style="font-size:6pt;width:9mm">Fallos</span>
-            ${[1,2,3].map(i => `<div class="dcc ${i <= char.muerteFallo ? "f" : ""}" style="color:#7b0000"></div>`).join("")}
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Ataques y Acciones de Combate</div>
+      <div class="sec-t">Armas y trucos de daño</div>
       <div class="sec-b" style="padding:0">
         <table class="atk">
-          <thead><tr><th>Nombre</th><th>Bono Ataque</th><th>Daño / Tipo</th><th>Maestría</th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Bonif. atq./CD</th><th>Daño y tipo</th><th>Notas</th><th>Maestría</th></tr></thead>
           <tbody>${atkRows}</tbody>
         </table>
       </div>
     </div>
 
-    ${(doteHtml || char.rasgosEspeciales) ? `
-    <div class="sec">
-      <div class="sec-t">Dotes y Rasgos Especiales</div>
-      <div class="sec-b">
-        ${doteHtml}
-        ${char.rasgosEspeciales ? `<div class="txt" style="margin-top:1mm">${char.rasgosEspeciales}</div>` : ""}
+    <div class="sec rasgo-caja">
+      <div class="sec-t">Rasgos de clase</div>
+      <div class="sec-b" style="font-size:6.5pt;line-height:1.5">
+        ${rasgosClaseTexto || '<span style="color:#aaa;font-style:italic">—</span>'}
+        ${char.rasgosEspeciales ? `<div style="margin-top:1mm;border-top:.5pt solid #ccc;padding-top:1mm">${esc(char.rasgosEspeciales)}</div>` : ""}
       </div>
-    </div>` : ""}
+    </div>
+
+    <div class="esp-dotes">
+      <div>
+        <div class="sec-t" style="background:#333;color:#fff;font-size:5pt;text-transform:uppercase;letter-spacing:.15em;padding:.7mm 1.5mm;font-weight:bold">Atributos de especie</div>
+        <div style="padding:1mm 1.5mm;font-size:6.5pt;min-height:16mm">${esc(char.especie||"—")}</div>
+      </div>
+      <div>
+        <div class="sec-t" style="background:#333;color:#fff;font-size:5pt;text-transform:uppercase;letter-spacing:.15em;padding:.7mm 1.5mm;font-weight:bold">Dotes</div>
+        <div style="padding:1mm 1.5mm;font-size:6.5pt;min-height:16mm">
+          ${char.dotes.map(d=>`<div>◆ ${esc(d.nombre)}</div>`).join("") || "—"}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════ PÁGINA 2 ═══════════════════════════════════════ -->
+<div class="pg"></div>
+
+<div class="row" style="align-items:flex-start">
+
+  <!-- ── Columna izquierda (ancha): magia ── -->
+  <div class="col-left">
+    <div class="sec">
+      <div class="sec-t">Aptitud mágica</div>
+      <div class="sec-b">
+        <div class="aptitud-row">
+          <div class="aptitud-item"><span class="apt-l">Atributo mágico</span><span class="apt-v">${esc(char.conjAttr||"—")}</span></div>
+          <div class="aptitud-item"><span class="apt-l">Modificador por aptitud mágica</span><span class="apt-v">${char.conjAttr ? fm(md(char[char.conjAttr?.toLowerCase?.()?.slice(0,3)||"int"])||0) : "—"}</span></div>
+          <div class="aptitud-item"><span class="apt-l">CD de salvación de conjuros</span><span class="apt-v">${esc(char.cdConjuro||"—")}</span></div>
+          <div class="aptitud-item"><span class="apt-l">Bonif. de ataque de conjuros</span><span class="apt-v">${esc(char.bonusAtaqueConjuro||"—")}</span></div>
+        </div>
+      </div>
+    </div>
 
     <div class="sec">
-      <div class="sec-t">Equipo y Monedas</div>
+      <div class="sec-t">Espacios de conjuro</div>
+      <div class="sec-b" style="padding:0">
+        <table class="slots">
+          <thead><tr><th>Nivel</th><th>Total</th><th>Espacios</th><th>Gastados</th></tr></thead>
+          <tbody>${slotRows}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-t">Trucos y conjuros preparados &nbsp;<span style="font-size:4pt;letter-spacing:0;font-weight:normal">◆ Preparado · T = Truco · ◆C Concentración · ◆R Ritual · ◆M Material</span></div>
+      <div class="sec-b" style="padding:0">
+        <table class="conj">
+          <thead><tr><th class="cn">Niv.</th><th class="cname">Nombre</th><th class="ctime">Tiempo lanzam.</th><th class="calc">Alcance</th><th class="ccrm">C/R/M</th><th class="cnotes">Notas</th></tr></thead>
+          <tbody>${conjFilas}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Columna derecha: aspecto + historia + equipo + monedas ── -->
+  <div class="col-right">
+    <div class="aspecto">
+      <div class="sec-t">Aspecto</div>
+      <div style="padding:1mm;min-height:30mm">
+        ${(char.edad||char.altura||char.peso||char.ojos||char.cabello||char.piel) ? `
+        <div style="font-size:6pt;line-height:1.6">
+          ${char.edad?`<div><strong>Edad:</strong> ${esc(char.edad)}</div>`:""}
+          ${char.altura?`<div><strong>Altura:</strong> ${esc(char.altura)}</div>`:""}
+          ${char.peso?`<div><strong>Peso:</strong> ${esc(char.peso)}</div>`:""}
+          ${char.ojos?`<div><strong>Ojos:</strong> ${esc(char.ojos)}</div>`:""}
+          ${char.cabello?`<div><strong>Cabello:</strong> ${esc(char.cabello)}</div>`:""}
+          ${char.piel?`<div><strong>Piel:</strong> ${esc(char.piel)}</div>`:""}
+        </div>` : ""}
+        ${char.apariencia?`<div style="font-size:6.5pt;margin-top:1mm;white-space:pre-wrap">${esc(char.apariencia)}</div>`:""}
+      </div>
+    </div>
+
+    <div class="hist-sec">
+      <div class="hist-t">Historia y Personalidad</div>
+      ${char.rasgoPersonalidad?`<div style="font-size:4.5pt;color:#7b0000;margin-bottom:.2mm">Rasgo de personalidad</div><div class="hist-v">${esc(char.rasgoPersonalidad)}</div>`:""}
+      ${char.ideal?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Ideal</div><div class="hist-v">${esc(char.ideal)}</div>`:""}
+      ${char.vinculo?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Vínculo</div><div class="hist-v">${esc(char.vinculo)}</div>`:""}
+      ${char.defecto?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Defecto</div><div class="hist-v">${esc(char.defecto)}</div>`:""}
+    </div>
+
+    <div class="hist-sec"><div class="hist-t">Alineamiento</div><div class="hist-v">${esc(char.alineamiento||"—")}</div></div>
+
+    ${char.historia?`<div class="hist-sec"><div class="hist-t">Historia personal</div><div class="hist-v">${esc(char.historia)}</div></div>`:""}
+
+    <div class="sec">
+      <div class="sec-t">Equipo</div>
+      <div class="sec-b" style="font-size:6.5pt;white-space:pre-wrap;min-height:18mm">${esc(char.equipo||"")}</div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-t">Sintonización con objetos mágicos</div>
+      <div class="sec-b"><div style="font-size:7pt">◇<br>◇<br>◇</div></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-t">Monedas</div>
       <div class="sec-b">
         <div class="coins">
-          ${Object.entries(char.monedas).map(([k,v]) =>
+          ${Object.entries(char.monedas).map(([k,v])=>
             `<div class="coin"><div class="coinv">${v}</div><div class="coink">${k}</div></div>`
           ).join("")}
         </div>
-        <div class="txt">${char.equipo || '<span class="muted">—</span>'}</div>
       </div>
     </div>
   </div>
 </div>
 
-<div class="pgrid">
-  ${[["Rasgo de Personalidad", char.rasgoPersonalidad],
-     ["Ideal", char.ideal],
-     ["Vínculo", char.vinculo],
-     ["Defecto", char.defecto]
-  ].map(([label, val]) => `
-  <div class="pbox">
-    <div class="pt">${label}</div>
-    <div class="pb">${val || '<span class="muted">—</span>'}</div>
-  </div>`).join("")}
-</div>
+${hayPg3 ? `<!-- ═══════════════════════════════════════ PÁGINA 3: TEXTOS ═══════════════════════════════════════ -->
+<div class="pg"></div>
 
-<!-- Página 2 -->
-<div class="pb2"></div>
-<div class="banner"><h1>⚔ Conjuros e Historia — ${char.nombre || "Personaje"}</h1></div>
+${rasgosTextoLargo ? `<div class="txt-h1">Rasgos de Clase</div>${rasgosTextoLargo}` : ""}
 
-<div class="two" style="margin-bottom:2mm">
-  <div>
-    <div class="sec">
-      <div class="sec-t">Conjuración</div>
-      <div class="sec-b">
-        <div style="display:flex;gap:3mm;margin-bottom:2mm;flex-wrap:wrap">
-          <div><span style="font-size:5pt;color:#7b0000;text-transform:uppercase;letter-spacing:.08em;display:block">Atributo</span><strong>${char.conjAttr || "—"}</strong></div>
-          <div><span style="font-size:5pt;color:#7b0000;text-transform:uppercase;letter-spacing:.08em;display:block">CD Conjuro</span><strong>${char.cdConjuro || "—"}</strong></div>
-          <div><span style="font-size:5pt;color:#7b0000;text-transform:uppercase;letter-spacing:.08em;display:block">Bono Ataque</span><strong>${char.bonusAtaqueConjuro || "—"}</strong></div>
-        </div>
-        ${spellSlots ? `<div class="slot-row">${spellSlots}</div>` : ""}
-        ${char.trucos ? `<div style="margin-bottom:1mm"><strong style="font-size:6pt;color:#7b0000;text-transform:uppercase">Trucos: </strong><span class="txt">${trucosPDF}</span></div>` : ""}
-        <div class="txt">${conjurosPorNivel || '<span class="muted">Sin conjuros registrados</span>'}</div>
-      </div>
-    </div>
-  </div>
-  <div>
-    ${(char.edad || char.altura || char.apariencia) ? `
-    <div class="sec">
-      <div class="sec-t">Apariencia Física</div>
-      <div class="sec-b">
-        <div style="display:flex;flex-wrap:wrap;gap:2mm;font-size:7pt;margin-bottom:1mm">
-          ${char.edad ? `<span><strong>Edad:</strong> ${char.edad}</span>` : ""}
-          ${char.altura ? `<span><strong>Altura:</strong> ${char.altura}</span>` : ""}
-          ${char.peso ? `<span><strong>Peso:</strong> ${char.peso}</span>` : ""}
-          ${char.ojos ? `<span><strong>Ojos:</strong> ${char.ojos}</span>` : ""}
-          ${char.cabello ? `<span><strong>Cabello:</strong> ${char.cabello}</span>` : ""}
-          ${char.piel ? `<span><strong>Piel:</strong> ${char.piel}</span>` : ""}
-        </div>
-        ${char.apariencia ? `<div class="txt">${char.apariencia}</div>` : ""}
-      </div>
-    </div>` : ""}
-    ${char.historia ? `
-    <div class="sec">
-      <div class="sec-t">Historia Personal</div>
-      <div class="sec-b"><div class="txt">${char.historia}</div></div>
-    </div>` : ""}
-  </div>
-</div>
+${dotesTxt ? `<div class="txt-h1" style="margin-top:3mm">Dotes</div>${dotesTxt}` : ""}
+
+${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conjurosTxt}` : ""}` : ""}
 
 </body></html>`;
 
