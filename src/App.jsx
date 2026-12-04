@@ -917,6 +917,49 @@ const recalcCaracteristicas = c => {
   for (const a of ATTRS) next[a] = (base[a] || 0) + (tras[a] || 0) + (dotes[a] || 0) + (Number(otros[a]) || 0);
   return next;
 };
+// ─── Dotes: cuántas y de qué categoría según las reglas de 2024 ──────────────
+// Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
+// esa dote u otra para la que cumplas los requisitos. Don épico (nivel 19): un don épico u otra dote.
+// Estilo de combate (Guerrero 1, Paladín 2, Explorador 2; Campeón 7): una dote de estilo de combate.
+const catDote = n => !n ? "" : n.startsWith("✦") ? "origen" : n.startsWith("★") ? "don" : n.startsWith("Estilo:") ? "estilo" : "general";
+const CAT_NOMBRE = { origen: "origen", general: "general", estilo: "estilo de combate", don: "don épico" };
+const ranurasDotes = c => {
+  const r = [];
+  const dt = DATOS_TRASFONDO[c.trasfondo];
+  if (c.trasfondo) r.push({ id: "trasfondo", etiqueta: `Nivel 1 · Trasfondo: ${c.trasfondo}`, tipos: ["origen"], fija: dt?.dote });
+  if ((c.especie || "").startsWith("Humano")) r.push({ id: "especie", etiqueta: "Nivel 1 · Especie: Humano (Versátil)", tipos: ["origen"] });
+  const estilos = [];
+  for (const p of (c.progresion || [])) {
+    if (!p.clase) continue;
+    const rc = RASGOS_CLASE[p.clase] || {}, rs = RASGOS_SUBCLASE[p.subclase] || {};
+    for (let lv = 1; lv <= (p.niveles || 0); lv++) {
+      const rasgos = [...(rc[lv] || []), ...(rs[lv] || [])];
+      if (rasgos.some(x => /^Estilo de Combate/.test(x)))
+        estilos.push({ id: `${p.clase}-${lv}-estilo`, etiqueta: `${p.clase} nv. ${lv} · Estilo de combate`, tipos: ["estilo"] });
+      if (rasgos.includes("Mejora de Característica"))
+        r.push({ id: `${p.clase}-${lv}-mejora`, etiqueta: `${p.clase} nv. ${lv} · Mejora de característica`, tipos: ["general", "origen"] });
+      if (rasgos.includes("Don Épico"))
+        r.push({ id: `${p.clase}-${lv}-don`, etiqueta: `${p.clase} nv. ${lv} · Don épico`, tipos: ["don", "general", "origen"] });
+    }
+  }
+  // Las dotes de estilo de combate solo están al alcance de quien tenga el rasgo Estilo de combate
+  if (estilos.length) for (const x of r) if (x.id.endsWith("-mejora") || x.id.endsWith("-don")) x.tipos.push("estilo");
+  return [...r.filter(x => x.id === "trasfondo" || x.id === "especie"), ...estilos, ...r.filter(x => x.id !== "trasfondo" && x.id !== "especie")];
+};
+// Coloca en ranuras libres las dotes que no tienen ranura (personajes antiguos)
+const autoAsignarDotes = c => {
+  const ranuras = ranurasDotes(c);
+  const ocupadas = new Set((c.dotes || []).map(d => d.ranura).filter(Boolean));
+  const dotes = (c.dotes || []).map(d => {
+    if (d.ranura && (d.ranura === "extra" || ranuras.some(r => r.id === d.ranura))) return d;
+    const cat = catDote(d.nombre);
+    const libre = ranuras.find(r => !ocupadas.has(r.id) && (r.fija ? r.fija === d.nombre : r.tipos.includes(cat)));
+    if (libre) { ocupadas.add(libre.id); return { ...d, ranura: libre.id }; }
+    return { ...d, ranura: "" };
+  });
+  return { ...c, dotes };
+};
+
 // Personajes guardados antes de este cambio: la puntuación guardada ya incluía las mejoras;
 // se deduce la base restando trasfondo y dotes para que el total no cambie.
 const migrarCaracteristicas = d => {
@@ -3055,11 +3098,15 @@ function TabCombate({ char, u }) {
       {/* Dotes */}
       <Card>
         <SecTitle>Dotes</SecTitle>
-        <div style={{ fontSize: 11, color: P.textDim, marginBottom: 10 }}>
-          En 2024 obtienes una dote de trasfondo al nivel 1, y más en niveles de mejora de característica.
-        </div>
-        <div style={{ display: "grid", gap: 8, marginBottom: 10 }}>
-          {char.dotes.map((d, i) => {
+        {(() => {
+          const ranuras = ranurasDotes(char);
+          const idx = char.dotes.map((d, i) => [d, i]);
+          const enRanura = id => idx.find(([d]) => d.ranura === id);
+          const sinAsignar = idx.filter(([d]) => !d.ranura || (d.ranura !== "extra" && !ranuras.some(r => r.id === d.ranura)));
+          const extras = idx.filter(([d]) => d.ranura === "extra");
+          const ocupadas = ranuras.filter(r => enRanura(r.id)).length;
+          const libres = ranuras.filter(r => !enRanura(r.id));
+          const filaDote = (d, i, tipos) => {
             const dataDote = DATOS_DOTE[d.nombre] || null;
             const descAuto = dataDote ? dataDote.desc : "";
             const asiInfo  = dataDote ? dataDote.asi : null;
@@ -3077,7 +3124,7 @@ function TabCombate({ char, u }) {
                       u("dotes", char.dotes.map((x, j) => j === i ? { ...x, nombre, desc: datos ? datos.desc : x.desc } : x));
                     }}
                     placeholder="Nombre de la dote"
-                    list="dotes-list"
+                    list={tipos ? lista(tipos) : "dotes-list"}
                     style={{ ...baseInput, fontWeight: 700, color: P.goldLt }} />
                   {descAuto && (
                     <div style={{ fontSize: 12, color: P.textDim, lineHeight: 1.5,
@@ -3126,17 +3173,96 @@ function TabCombate({ char, u }) {
                 </button>
               </div>
             );
-          })}
-        </div>
-        <Btn onClick={() => u("dotes", [...char.dotes, { nombre: "", desc: "" }])} variant="gold">
-          + Añadir dote
-        </Btn>
-        <datalist id="dotes-list">
-          {DOTES_PHB.map(d => <option key={d} value={d} />)}
-        </datalist>
-        <div style={{ marginTop: 10, fontSize: 11, color: P.textDim }}>
-          ✦ Origen · sin marca = General · ★ Don Épico (niv. 19+)
-        </div>
+
+          };
+          const avisos = (d, tipos) => {
+            const out = [];
+            const cat = catDote(d.nombre);
+            if (d.nombre && DATOS_DOTE[d.nombre] && tipos && !tipos.includes(cat))
+              out.push(`Esta ranura admite dotes de ${tipos.map(t => CAT_NOMBRE[t]).join(", ")}; ${d.nombre} es de ${CAT_NOMBRE[cat]}.`);
+            const rep = char.dotes.filter(x => x.nombre === d.nombre).length;
+            if (d.nombre && rep > 1 && !/Repetible/.test(DATOS_DOTE[d.nombre]?.desc || ""))
+              out.push("Esta dote no es repetible y ya la tienes.");
+            return out;
+          };
+          const caja = { background: P.card, border: `1px dashed ${P.border}`, borderRadius: 5, padding: 8 };
+          const lista = tipos => "dotes-" + [...tipos].sort().join("-");
+          const listas = [...new Set(ranuras.map(r => lista(r.tipos)))];
+          return (<>
+            <div style={{ fontSize: 12, marginBottom: 8, color: P.text }}>
+              Dotes por reglas: <b style={{ color: ocupadas > ranuras.length ? P.crimsonLt : P.gold }}>{ocupadas} de {ranuras.length}</b>
+              {extras.length > 0 && <span style={{ color: P.textDim }}> · {extras.length} adicional{extras.length > 1 ? "es" : ""} fuera del total</span>}
+            </div>
+            <div style={{ fontSize: 11, color: P.textDim, marginBottom: 10, lineHeight: 1.5 }}>
+              Nivel 1: la dote de origen del trasfondo (y otra si eres Humano). Cada «Mejora de característica» de clase: esa dote u otra
+              para la que cumplas los requisitos (general u origen; de estilo de combate solo si tienes ese rasgo). Nivel 19: un don épico u otra dote.
+              El rasgo Estilo de combate da una dote de estilo de combate.
+            </div>
+            <div style={{ display: "grid", gap: 10, marginBottom: 10 }}>
+              {ranuras.map(r => {
+                const hit = enRanura(r.id);
+                return (
+                  <div key={r.id}>
+                    <div style={{ fontSize: 11, color: P.gold, marginBottom: 4, fontFamily: "Cinzel, serif" }}>
+                      {r.etiqueta} <span style={{ color: P.textDim, fontFamily: "inherit" }}>— {r.fija ? `dote fija: ${r.fija}` : r.tipos.map(t => CAT_NOMBRE[t]).join(" / ")}</span>
+                    </div>
+                    {hit ? <>
+                        {filaDote(hit[0], hit[1], r.tipos)}
+                        {avisos(hit[0], r.tipos).map((t, k) => <div key={k} style={{ fontSize: 11, color: P.crimsonLt, marginTop: 3 }}>⚠ {t}</div>)}
+                      </> : (
+                      <div style={caja}>
+                        <button style={btnTexto} onClick={() => u("dotes", [...char.dotes, { nombre: r.fija || "", desc: "", ranura: r.id }])}>
+                          + Elegir dote
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {ranuras.length === 0 && <div style={{ fontSize: 12, color: P.textDim }}>Elige trasfondo y clase para ver las dotes que te corresponden.</div>}
+            </div>
+            {sinAsignar.length > 0 && (
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 11, color: P.crimsonLt, marginBottom: 4 }}>Dotes sin asignar (no corresponden a ninguna ranura libre)</div>
+                {sinAsignar.map(([d, i]) => (
+                  <div key={i} style={{ display: "grid", gap: 4, marginBottom: 6 }}>
+                    {filaDote(d, i, null)}
+                    <select value="" onChange={e => u("dotes", char.dotes.map((x, j) => j === i ? { ...x, ranura: e.target.value } : x))}
+                      style={{ ...baseInput, fontSize: 11, cursor: "pointer" }}>
+                      <option value="">Mover a…</option>
+                      {libres.map(r => <option key={r.id} value={r.id}>{r.etiqueta}</option>)}
+                      <option value="extra">Dotes adicionales (fuera del total)</option>
+                    </select>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ borderTop: `1px solid ${P.borderDim}`, paddingTop: 8 }}>
+              <div style={{ fontSize: 11, color: P.gold, marginBottom: 4, fontFamily: "Cinzel, serif" }}>Dotes adicionales (fuera del total)</div>
+              <div style={{ fontSize: 11, color: P.textDim, marginBottom: 6 }}>Concedidas por el DM, objetos, recompensas u otras fuentes. No cuentan para el máximo.</div>
+              <div style={{ display: "grid", gap: 8, marginBottom: 8 }}>
+                {extras.map(([d, i]) => <div key={i}>
+                  {filaDote(d, i, null)}
+                  {avisos(d, null).map((t, k) => <div key={k} style={{ fontSize: 11, color: P.crimsonLt, marginTop: 3 }}>⚠ {t}</div>)}
+                </div>)}
+              </div>
+              <Btn onClick={() => u("dotes", [...char.dotes, { nombre: "", desc: "", ranura: "extra" }])} variant="gold">
+                + Añadir dote adicional
+              </Btn>
+            </div>
+            <datalist id="dotes-list">
+              {DOTES_PHB.map(d => <option key={d} value={d} />)}
+            </datalist>
+            {listas.map(id => (
+              <datalist key={id} id={id}>
+                {DOTES_PHB.filter(d => id.split("-").slice(1).includes(catDote(d))).map(d => <option key={d} value={d} />)}
+              </datalist>
+            ))}
+            <div style={{ marginTop: 10, fontSize: 11, color: P.textDim }}>
+              ✦ Origen · sin marca = General · «Estilo:» = Estilo de combate · ★ Don épico (niv. 19+)
+            </div>
+          </>);
+        })()}
       </Card>
 
       {/* Rasgos de Clase (automáticos) */}
@@ -3880,7 +4006,7 @@ export default function DnDCreator() {
         for (const skill of dataAnterior.habilidades) {
           next.hab[skill] = false;
         }
-        next.dotes = next.dotes.filter(d => d.nombre !== dataAnterior.dote);
+        next.dotes = next.dotes.filter(d => d.ranura !== "trasfondo" && !(d.nombre === dataAnterior.dote && !d.ranura));
       }
 
       // 3. Registrar nuevo trasfondo sin aplicar ASI todavía
@@ -3909,10 +4035,7 @@ export default function DnDCreator() {
         }
 
         // 3d. Dote de origen
-        const yaExiste = next.dotes.some(d => d.nombre === data.dote);
-        if (!yaExiste) {
-          next.dotes = [...next.dotes, { nombre: data.dote, desc: "" }];
-        }
+        next.dotes = [...next.dotes.filter(d => d.ranura !== "trasfondo"), { nombre: data.dote, desc: "", ranura: "trasfondo" }];
       }
 
       return next;
@@ -3964,7 +4087,7 @@ export default function DnDCreator() {
       try {
         const data = JSON.parse(ev.target.result);
         // Merge with default to handle missing keys from older exports
-        setChar({ ...mkChar(), ...migrarPersonaje(migrarCaracteristicas(data)) });
+        setChar(autoAsignarDotes({ ...mkChar(), ...migrarPersonaje(migrarCaracteristicas(data)) }));
       } catch {
         alert("Error al leer el archivo JSON. ¿Es un personaje válido?");
       }
