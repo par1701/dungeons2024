@@ -41,7 +41,8 @@ const ESPECIES = [
   "Tiefling",
   // ── Subespecies de PHB ────────────────────────────────
   "Dracónido Abismal",
-  "Dracónido Cromatico",
+  "Dracónido Cromático",
+  "Dracónido de Gema",
   "Dracónido Metálico",
   "Elfo del Amanecer (Eladrin)",
   "Elfo del Bosque",
