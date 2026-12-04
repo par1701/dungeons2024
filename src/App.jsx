@@ -2353,7 +2353,7 @@ const mkChar = () => ({
   ataques: [],
   monedas: { pp: 0, po: 0, pe: 0, pa: 0, pc: 0 },
   armas: [], armaduras: [],
-  equipo: "", proficiencias: "", lenguas: "", rasgosEspeciales: "",
+  equipo: "", proficiencias: "", lenguas: "", rasgosEspeciales: "", herrElegidas: {},
   conjAttr: "", cdConjuro: "", bonusAtaqueConjuro: "",
   conjuros: [],
   ranuras: Object.fromEntries([1,2,3,4,5,6,7,8,9].map(n => [n, { max: 0, usadas: 0 }])),
@@ -2364,17 +2364,40 @@ const mkChar = () => ({
 });
 
 // Herramientas que dan la clase inicial, las de multiclase, las subclases y el trasfondo (PHB 2024 / Forja)
-const HERR_CLASE_INI = { Bardo: "Tres instrumentos musicales (a elegir)", Druida: "Útiles de herborista",
-  Monje: "Un tipo de herramientas de artesano o instrumento musical (a elegir)", Pícaro: "Herramientas de ladrón",
-  Artífice: "Herramientas de ladrón, herramientas de manitas y un tipo de herramientas de artesano (a elegir)" };
-const HERR_CLASE_MUL = { Bardo: "Un instrumento musical (a elegir)", Pícaro: "Herramientas de ladrón", Artífice: "Herramientas de manitas" };
+const HERR_ARTESANO = ["Herramientas de albañil","Herramientas de alfarero","Herramientas de carpintero","Herramientas de cartógrafo",
+  "Herramientas de curtidor","Herramientas de ebanista","Herramientas de herrero","Herramientas de joyero","Herramientas de manitas",
+  "Herramientas de soplador de vidrio","Herramientas de tejedor","Herramientas de zapatero","Suministros de alquimista",
+  "Suministros de calígrafo","Suministros de cervecero","Suministros de pintor","Útiles de cocinero"];
+const HERR_INSTRUMENTO = ["Chirimía","Cuerno","Dulcémele","Flauta","Flauta de pan","Gaita","Laúd","Lira","Tambor","Viola"];
+const HERR_JUEGO = ["Ajedrez dragón","Apuesta de los tres dragones","Dados","Naipes"];
+const HERR_OPCIONES = { instrumento: HERR_INSTRUMENTO, artesano: HERR_ARTESANO, artesanoOInstrumento: [...HERR_ARTESANO, ...HERR_INSTRUMENTO], juego: HERR_JUEGO };
+const HERR_TIPO_TXT = { instrumento: "Instrumento musical", artesano: "Herramientas de artesano", artesanoOInstrumento: "Herramientas de artesano o instrumento musical", juego: "Juego" };
+const HERR_CLASE_INI = { Druida: "Útiles de herborista", Pícaro: "Herramientas de ladrón", Artífice: "Herramientas de ladrón y herramientas de manitas" };
+const HERR_CLASE_MUL = { Pícaro: "Herramientas de ladrón", Artífice: "Herramientas de manitas" };
+const HERR_ELIGE_INI = { Bardo: [3, "instrumento"], Monje: [1, "artesanoOInstrumento"], Artífice: [1, "artesano"] };
+const HERR_ELIGE_MUL = { Bardo: [1, "instrumento"] };
 const HERR_SUBCLASE = { Alquimista: "Suministros de alquimista y útiles de herborista", Armero: "Herramientas de herrero",
   Artillero: "Herramientas de ebanista", "Herrero de Batalla": "Herramientas de herrero", Cartógrafo: "Suministros de calígrafo y herramientas de cartógrafo" };
+const tipoHerrTrasfondo = h => /elige/i.test(h||"") ? (/instrumento/i.test(h) ? "instrumento" : /juego/i.test(h) ? "juego" : /artesano/i.test(h) ? "artesano" : null) : null;
+// Huecos de herramienta a elegir: { id, origen, tipo }
+const herrHuecos = c => {
+  const h = [];
+  const tb = tipoHerrTrasfondo(DATOS_TRASFONDO[c.trasfondo]?.herramienta);
+  if (tb) h.push({ id: "trasfondo", origen: "trasfondo", tipo: tb });
+  c.progresion.filter(p => p.clase).forEach((p, i) => {
+    const e = (i === 0 ? HERR_ELIGE_INI : HERR_ELIGE_MUL)[p.clase];
+    if (e) for (let k = 0; k < e[0]; k++) h.push({ id: `${p.clase}-${i === 0 ? "ini" : "mul"}-${k}`, origen: p.clase, tipo: e[1] });
+  });
+  return h;
+};
 const herramientasAuto = c => {
   const cl = c.progresion.filter(p => p.clase);
-  return [DATOS_TRASFONDO[c.trasfondo]?.herramienta ? `${DATOS_TRASFONDO[c.trasfondo].herramienta} (trasfondo)` : null,
-    ...cl.map((p, i) => (i === 0 ? HERR_CLASE_INI : HERR_CLASE_MUL)[p.clase]),
+  const hb = DATOS_TRASFONDO[c.trasfondo]?.herramienta;
+  const eleg = c.herrElegidas || {};
+  return [hb && !tipoHerrTrasfondo(hb) ? `${hb} (trasfondo)` : null,
+    ...cl.map((p, i) => (i === 0 ? HERR_CLASE_INI : HERR_CLASE_MUL)[p.clase] ? `${(i === 0 ? HERR_CLASE_INI : HERR_CLASE_MUL)[p.clase]} (${p.clase})` : null),
     ...cl.map(p => p.niveles >= 3 && HERR_SUBCLASE[(p.subclase||"").replace(/^✦\s*/,"")] ? `${HERR_SUBCLASE[p.subclase.replace(/^✦\s*/,"")]} (${p.subclase.replace(/^✦\s*/,"")})` : null),
+    ...herrHuecos(c).map(x => `${eleg[x.id] || HERR_TIPO_TXT[x.tipo] + ", sin elegir"} (${x.origen})`),
   ].filter(Boolean);
 };
 
@@ -4021,9 +4044,20 @@ function TabEquipo({ char, u, un }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Card>
           <SecTitle>Competencias con herramientas</SecTitle>
+          {herrHuecos(char).map(x => {
+            const eleg = char.herrElegidas || {};
+            const usadas = Object.entries(eleg).filter(([k]) => k !== x.id).map(([, v]) => v);
+            return (
+              <Field key={x.id} label={`${HERR_TIPO_TXT[x.tipo]} (${x.origen})`}>
+                <Sel value={eleg[x.id] || ""} placeholder="— elige —"
+                  options={HERR_OPCIONES[x.tipo].filter(o => !usadas.includes(o))}
+                  onChange={v => u("herrElegidas", { ...eleg, [x.id]: v })} />
+              </Field>
+            );
+          })}
           {herramientasAuto(char).length > 0 && (
-            <div style={{ fontSize: 11, color: P.textDim, marginBottom: 6 }}>
-              Por clase, subclase y trasfondo: {herramientasAuto(char).join(" · ")}. Escribe aquí cuáles eliges y cualquier otra.
+            <div style={{ fontSize: 11, color: P.textDim, margin: "6px 0" }}>
+              Por clase, subclase y trasfondo: {herramientasAuto(char).join(" · ")}. Añade abajo cualquier otra (dotes, etc.).
             </div>
           )}
           <Ta value={char.proficiencias} onChange={v => u("proficiencias", v)}
@@ -4558,7 +4592,7 @@ export default function DnDCreator() {
     const armasTxt = [...new Set(clasesP.map((p,i)=>(i===0?ARMAS_INI:ARMAS_MUL)[p.clase]).filter(Boolean))].join("; ")
       + lineasProf.filter(l=>/^armas?\s*:/i.test(l)).map(l=>"\n"+l.replace(/^armas?\s*:\s*/i,"")).join("");
     const herrTxt = [...herramientasAuto(char), ...lineasProf.filter(l=>!/^armas?\s*:|^armaduras?\b/i.test(l)).map(l=>l.replace(/^herramientas?\s*:\s*/i,""))]
-      .filter(Boolean).join("\n");
+      .filter(Boolean).join(" · ");
     const espRasgosNombres = (DESC_RASGOS.esp[(char.especie||"").split(" (")[0]]||[]).map(([n])=>n);
 
     // ── Ataques overlay ──────────────────────────────────────────────────────────
