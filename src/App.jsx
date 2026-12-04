@@ -1206,6 +1206,7 @@ const mkChar = () => ({
   progresion: [{ clase: "", subclase: "", niveles: 1 }],
   trasfondo: "", xp: 0, alineamiento: "", divinidad: "", inspiracion: false,
   trasfondoAplicado: "", asiAplicado: {}, profClases: {},
+  asiElegido: { dos: "", uno: "" },   // característica elegida para +2 y +1 del trasfondo
   fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10,
   salv: Object.fromEntries(ATTRS.map(a => [a, false])),
   hab:  mkHabMap(),
@@ -1396,7 +1397,7 @@ const btnSmall = {
   flexShrink: 0,
 };
 
-function TabBasico({ char, u, un, handleTrasfondo, handleProgClase, handleProgHab }) {
+function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab }) {
   const datosT = DATOS_TRASFONDO[char.trasfondo];
   const nTotal = nivelTotal(char.progresion);
   const prof   = calcProf(nTotal);
@@ -1579,21 +1580,35 @@ function TabBasico({ char, u, un, handleTrasfondo, handleProgClase, handleProgHa
         </div>
         {datosT && (
           <div style={{ marginTop: 10, background: `${P.gold}12`, border: `1px solid ${P.gold}45`,
-            borderRadius: 5, padding: "10px 12px", fontSize: 12,
-            display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 16px" }}>
-            <div style={{ gridColumn: "1/-1", color: P.gold, fontFamily: "Cinzel, serif",
-              fontSize: 11, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 4 }}>
-              ✦ Bonos aplicados automáticamente
+            borderRadius: 5, padding: "10px 12px", fontSize: 12 }}>
+            <div style={{ color: P.gold, fontFamily: "Cinzel, serif",
+              fontSize: 11, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 }}>
+              ✦ Incremento de puntuación de característica
             </div>
-            <div><span style={{ color: P.textDim }}>ASI: </span>
-              <span>{Object.entries(datosT.asi).map(([a,v]) => `${ATTR_NOMBRE[a]} +${v}`).join(" · ")}</span>
+            {/* Selectores de ASI — el jugador elige dónde van el +2 y el +1 */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
+              {[["dos", "+2"], ["uno", "+1"]].map(([campo, etiq]) => (
+                <div key={campo}>
+                  <Lbl style={{ fontSize: 10, marginBottom: 3 }}>
+                    {etiq} · <span style={{ color: P.textDim }}>Sugerido: {ATTR_NOMBRE[Object.entries(datosT.asi).find(([,v]) => v === (campo==="dos"?2:1))?.[0]] || "—"}</span>
+                  </Lbl>
+                  <select value={char.asiElegido?.[campo] || ""}
+                    onChange={e => handleAsiTrasfondo(campo, e.target.value)}
+                    style={{ ...baseInput, cursor: "pointer", fontSize: 11 }}>
+                    <option value="">— elige —</option>
+                    {ATTRS.map(a => <option key={a} value={a}>{ATTR_NOMBRE[a]}</option>)}
+                  </select>
+                </div>
+              ))}
             </div>
-            <div><span style={{ color: P.textDim }}>Herramienta: </span><span>{datosT.herramienta}</span></div>
-            <div><span style={{ color: P.textDim }}>Competencias: </span>
-              <span>{datosT.habilidades.map(id => HABS.find(h => h.id === id)?.nombre).join(", ")}</span>
-            </div>
-            <div><span style={{ color: P.textDim }}>Dote: </span>
-              <span style={{ color: P.goldLt }}>{datosT.dote}</span>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 16px", fontSize: 11 }}>
+              <div><span style={{ color: P.textDim }}>Competencias: </span>
+                <span>{datosT.habilidades.map(id => HABS.find(h => h.id === id)?.nombre).join(", ")}</span>
+              </div>
+              <div><span style={{ color: P.textDim }}>Herramienta: </span><span>{datosT.herramienta}</span></div>
+              <div style={{ gridColumn: "1/-1" }}><span style={{ color: P.textDim }}>Dote de origen: </span>
+                <span style={{ color: P.goldLt }}>{datosT.dote}</span>
+              </div>
             </div>
           </div>
         )}
@@ -2754,39 +2769,87 @@ export default function DnDCreator() {
     setChar(c => {
       let next = { ...c, hab: { ...c.hab } };
 
-      // 1. Deshacer ASI del trasfondo anterior
+      // 1. Deshacer ASI del trasfondo anterior (según lo que el jugador había elegido)
       if (c.trasfondoAplicado && c.asiAplicado) {
         for (const [attr, bonus] of Object.entries(c.asiAplicado)) {
           next[attr] = (next[attr] || 10) - bonus;
         }
       }
 
-      // 2. Registrar nuevo trasfondo
+      // 2. Quitar competencias y dote del trasfondo anterior
+      const dataAnterior = DATOS_TRASFONDO[c.trasfondoAplicado];
+      if (dataAnterior) {
+        for (const skill of dataAnterior.habilidades) {
+          next.hab[skill] = false;
+        }
+        next.dotes = next.dotes.filter(d => d.nombre !== dataAnterior.dote);
+      }
+
+      // 3. Registrar nuevo trasfondo sin aplicar ASI todavía
       next.trasfondo = nuevo;
       next.trasfondoAplicado = nuevo;
       next.asiAplicado = {};
+      next.asiElegido = { dos: "", uno: "" };
 
       const data = DATOS_TRASFONDO[nuevo];
       if (data) {
-        // 3. Aplicar nuevos ASI
-        const asiAplicado = {};
-        for (const [attr, bonus] of Object.entries(data.asi)) {
-          next[attr] = (next[attr] || 10) + bonus;
-          asiAplicado[attr] = bonus;
-        }
-        next.asiAplicado = asiAplicado;
+        // 3a. Pre-rellenar con la sugerencia del trasfondo para comodidad
+        const sugeridos = Object.entries(data.asi); // [[attr, bonus], ...]
+        const sugerDos = sugeridos.find(([,b]) => b === 2)?.[0] || "";
+        const sugerUno = sugeridos.find(([,b]) => b === 1)?.[0] || "";
+        next.asiElegido = { dos: sugerDos, uno: sugerUno };
 
-        // 4. Marcar competencias de habilidad
+        // 3b. Aplicar ASI según lo elegido
+        if (sugerDos) { next[sugerDos] = (next[sugerDos] || 10) + 2; }
+        if (sugerUno) { next[sugerUno] = (next[sugerUno] || 10) + 1; }
+        next.asiAplicado = {
+          ...(sugerDos ? { [sugerDos]: 2 } : {}),
+          ...(sugerUno ? { [sugerUno]: 1 } : {}),
+        };
+
+        // 3c. Competencias de habilidad
         for (const skill of data.habilidades) {
           next.hab[skill] = true;
         }
 
-        // 5. Añadir dote de origen si no existe ya
+        // 3d. Dote de origen
         const yaExiste = next.dotes.some(d => d.nombre === data.dote);
         if (!yaExiste) {
           next.dotes = [...next.dotes, { nombre: data.dote, desc: "" }];
         }
       }
+
+      return next;
+    });
+  };
+
+  // Cuando el jugador cambia manualmente qué característica recibe +2 o +1
+  const handleAsiTrasfondo = (campo, nuevoAttr) => {
+    // campo = "dos" | "uno"  — nuevoAttr = "fue"|"des"|"con"|"int"|"sab"|"car"|""
+    setChar(c => {
+      let next = { ...c };
+      const bonus = campo === "dos" ? 2 : 1;
+      const attrAnterior = c.asiElegido?.[campo] || "";
+
+      // Deshacer el bonus anterior para ese campo
+      if (attrAnterior) {
+        next[attrAnterior] = (next[attrAnterior] || 10) - bonus;
+      }
+
+      // Aplicar el nuevo
+      if (nuevoAttr) {
+        next[nuevoAttr] = (next[nuevoAttr] || 10) + bonus;
+      }
+
+      // Actualizar asiElegido y asiAplicado
+      const nuevoElegido = { ...c.asiElegido, [campo]: nuevoAttr };
+      next.asiElegido = nuevoElegido;
+
+      // Reconstruir asiAplicado
+      const aplicado = {};
+      if (nuevoElegido.dos) aplicado[nuevoElegido.dos] = (aplicado[nuevoElegido.dos] || 0) + 2;
+      if (nuevoElegido.uno) aplicado[nuevoElegido.uno] = (aplicado[nuevoElegido.uno] || 0) + 1;
+      next.asiAplicado = aplicado;
 
       return next;
     });
@@ -3034,7 +3097,7 @@ export default function DnDCreator() {
 
     // Dados de golpe gastados
     const dadosGastadosTxt = (() => {
-      const g = Object.values(char.dadosGolpe||{}).reduce((s,v)=>s+(v.gastados||0),0);
+      const g = char.dadoGolpeUsado || 0;
       return g > 0 ? `${g} gast.` : "0 gast.";
     })();
 
@@ -3044,8 +3107,8 @@ export default function DnDCreator() {
     // Tamaño
     const tamStr = char.tamano || "M";
 
-    // Rasgos de especie
-    const especieRasgos = (char.rasgosEspecie||[]).map(r=>r.nombre||r).join(" · ");
+    // Rasgos de especie (campo de texto libre)
+    const especieRasgos = char.rasgosEspeciales || "";
 
     // Dotes nombres cortos
     const dotesNombres = char.dotes.map(d=>d.nombre||d).join("\n");
@@ -3057,8 +3120,8 @@ export default function DnDCreator() {
     const bonConj  = profV + md(char[attrConj]);
 
     // Muertes
-    const mExitos = (char.muerteExitos||0);
-    const mFallos = (char.muerteFallos||0);
+    const mExitos = (char.muerteExito||0);
+    const mFallos = (char.muerteFallo||0);
 
     // Inspiración
     const insStr = char.inspiracion ? "★" : "☆";
@@ -3083,12 +3146,13 @@ export default function DnDCreator() {
       return html;
     })();
 
-    // Especie (multilínea)
+    // Rasgos de especie (texto libre, partido por saltos de línea)
     const especieOverlay = (() => {
       let html = ""; let y = 592;
-      (char.rasgosEspecie||[]).forEach(r => {
+      const lineas = esc(char.rasgosEspeciales||"").split(/\n/).filter(Boolean);
+      lineas.forEach(l => {
         if (y > 770) return;
-        html += ab("· "+(r.nombre||r), 228, y, {fs:6.5, w:172});
+        html += ab(l, 228, y, {fs:6.5, w:172});
         y += 10;
       });
       return html;
@@ -3207,9 +3271,9 @@ export default function DnDCreator() {
 
   <!-- CA, PG, Dados, Muerte -->
   ${ab(String(caEfectiva), 332, 44, {fs:16, bold:true, w:68, align:"center"})}
-  ${ab(String(char.pgTemp||0), 405, 59, {fs:11, bold:true, w:42, align:"center"})}
-  ${ab(String(char.pgActuales ?? (char.pgMax||"?")), 405, 76, {fs:11, bold:true, w:42, align:"center"})}
-  ${ab(String(char.pgMax||"?"), 452, 76, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(String(char.pvTemp||0), 405, 59, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(String(char.pvActuales ?? (char.pvMax||"?")), 405, 76, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(String(char.pvMax||"?"), 452, 76, {fs:11, bold:true, w:42, align:"center"})}
   ${ab(dadosTxt, 500, 55, {fs:7.5, w:52, align:"center"})}
   ${ab(dadosGastadosTxt, 500, 71, {fs:7, w:52, align:"center"})}
   ${salvMuerteOverlay}
@@ -3307,7 +3371,7 @@ ${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conj
     setTimeout(() => { win.focus(); win.print(); }, 600);
   };
 
-  const tabProps = { char, u, un, handleTrasfondo, handleProgClase, handleProgHab };
+  const tabProps = { char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab };
 
   return (
     <div style={{ background: P.bg, minHeight: "100vh", color: P.text,
