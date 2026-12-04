@@ -870,6 +870,62 @@ const RENOMBRES = {
   "Reencarnación": "Reencarnar",
 };
 const renombrar = n => RENOMBRES[n] ?? n;
+// ─── Puntuaciones de característica: base + modificadores ────────────────────
+// PHB 2024, cap. 2: matriz estándar, tiradas (4d6, se descarta el menor) y coste en puntos (27 puntos, 8–15)
+const MATRIZ_ESTANDAR = [15, 14, 13, 12, 10, 8];
+const COSTE_PUNTOS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
+const PUNTOS_TOTALES = 27;
+const tirar4d6 = () => {
+  const dados = Array.from({ length: 4 }, () => 1 + Math.floor(Math.random() * 6));
+  const total = dados.reduce((a, b) => a + b, 0) - Math.min(...dados);
+  return { dados, total };
+};
+// Base según el método elegido (las características sin asignar quedan en 10)
+const baseSegunMetodo = c => {
+  const m = c.metodoCar || "libre";
+  if (m === "puntos") return { ...c.compra };
+  if (m === "estandar" || m === "tiradas") {
+    const valores = m === "estandar" ? MATRIZ_ESTANDAR : (c.tiradas || []).map(t => t.total);
+    return Object.fromEntries(ATTRS.map(a => {
+      const i = c.asignacion?.[a];
+      return [a, i !== undefined && i !== "" && valores[i] !== undefined ? valores[i] : 10];
+    }));
+  }
+  return { ...c.base };
+};
+// Mejora que aporta una dote: fija según la dote, o la elegida por el jugador (d.asiSel)
+const asiDeDote = d => {
+  const info = (typeof DATOS_DOTE !== "undefined" && DATOS_DOTE[d.nombre]?.asi) || null;
+  if (!info) return d.asi || {};                       // dote personalizada: lo que se haya anotado
+  if (!info.elige) return info;                        // p. ej. { des: 1 }
+  const out = {};
+  for (const a of (d.asiSel || []).slice(0, info.elige)) if (a) out[a] = (out[a] || 0) + 1;
+  return out;
+};
+// Desglose de modificadores por característica
+const modsCaracteristica = c => {
+  const tras = c.asiAplicado || {};
+  const dotes = {};
+  for (const d of (c.dotes || [])) for (const [a, v] of Object.entries(asiDeDote(d))) dotes[a] = (dotes[a] || 0) + (Number(v) || 0);
+  return { tras, dotes, otros: c.otrosMod || {} };
+};
+const recalcCaracteristicas = c => {
+  if (!c.base) return c;
+  const base = baseSegunMetodo(c);
+  const { tras, dotes, otros } = modsCaracteristica(c);
+  const next = { ...c };
+  for (const a of ATTRS) next[a] = (base[a] || 0) + (tras[a] || 0) + (dotes[a] || 0) + (Number(otros[a]) || 0);
+  return next;
+};
+// Personajes guardados antes de este cambio: la puntuación guardada ya incluía las mejoras;
+// se deduce la base restando trasfondo y dotes para que el total no cambie.
+const migrarCaracteristicas = d => {
+  if (d.base) return d;
+  const { tras, dotes } = modsCaracteristica(d);
+  const base = Object.fromEntries(ATTRS.map(a => [a, (d[a] ?? 10) - (tras[a] || 0) - (dotes[a] || 0)]));
+  return { ...d, metodoCar: "libre", base };
+};
+
 const migrarPersonaje = d => ({
   ...d,
   especie: renombrar(d.especie),
@@ -2125,7 +2181,13 @@ const mkChar = () => ({
   trasfondo: "", xp: 0, alineamiento: "", divinidad: "", inspiracion: false,
   trasfondoAplicado: "", asiAplicado: {}, profClases: {},
   asiElegido: { dos: "", uno: "" },   // característica elegida para +2 y +1 del trasfondo
-  fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10,
+  fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10,   // puntuación final (se recalcula, ver recalcCaracteristicas)
+  metodoCar: "libre",                      // libre | estandar | tiradas | puntos
+  base: { fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10 },
+  compra: { fue: 8, des: 8, con: 8, int: 8, sab: 8, car: 8 },   // sistema de puntos
+  tiradas: [],                             // [{ dados: [n,n,n,n], total }]
+  asignacion: {},                          // matriz estándar / tiradas: { fue: índice, ... }
+  otrosMod: {},                            // otros modificadores (objetos mágicos, etc.)
   salv: Object.fromEntries(ATTRS.map(a => [a, false])),
   hab:  mkHabMap(),
   exp:  mkHabMap(),
@@ -2308,6 +2370,10 @@ const salvValor = (char, a) =>
 
 // ─── Pestaña: Básico ─────────────────────────────────────────────────────────
 
+const btnTexto = {
+  borderRadius: 4, border: `1px solid ${P?.border || "#5a3a18"}`, background: "transparent",
+  cursor: "pointer", fontSize: 11, padding: "4px 10px", color: P?.goldLt || "#e8c87a", fontFamily: "inherit",
+};
 const btnSmall = {
   width: 26, height: 26, borderRadius: 4, border: `1px solid ${P?.border || "#5a3a18"}`,
   background: "transparent", cursor: "pointer", fontSize: 16, lineHeight: 1,
@@ -2503,7 +2569,21 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
               fontSize: 11, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 8 }}>
               ✦ Incremento de puntuación de característica
             </div>
-            {/* Selectores de ASI — el jugador elige dónde van el +2 y el +1 */}
+            {/* Reparto: +2 y +1 a dos características distintas, o +1 a las tres del trasfondo */}
+            <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+              {[["21", "+2 / +1"], ["111", "+1 / +1 / +1"]].map(([m, et]) => (
+                <button key={m} onClick={() => handleAsiTrasfondo("modo", m)}
+                  style={{ ...btnTexto, background: (char.asiElegido?.modo || "21") === m ? `${P.gold}35` : "transparent" }}>
+                  {et}
+                </button>
+              ))}
+              {(char.asiElegido?.modo === "111") && (
+                <span style={{ fontSize: 11, color: P.textDim, alignSelf: "center" }}>
+                  {(datosT.elegibles || []).map(a => `${ATTR_CORTO[a]} +1`).join(" · ")}
+                </span>
+              )}
+            </div>
+            {(char.asiElegido?.modo || "21") === "21" && (
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
               {[["dos", "+2"], ["uno", "+1"]].map(([campo, etiq]) => (
                 <div key={campo}>
@@ -2514,11 +2594,12 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
                     onChange={e => handleAsiTrasfondo(campo, e.target.value)}
                     style={{ ...baseInput, cursor: "pointer", fontSize: 11 }}>
                     <option value="">— elige —</option>
-                    {(datosT.elegibles || ATTRS).map(a => <option key={a} value={a}>{ATTR_NOMBRE[a]}</option>)}
+                    {(datosT.elegibles || ATTRS).filter(a => a !== char.asiElegido?.[campo === "dos" ? "uno" : "dos"]).map(a => <option key={a} value={a}>{ATTR_NOMBRE[a]}</option>)}
                   </select>
                 </div>
               ))}
             </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "4px 16px", fontSize: 11 }}>
               <div><span style={{ color: P.textDim }}>Competencias: </span>
                 <span>{datosT.habilidades.map(id => HABS.find(h => h.id === id)?.nombre).join(", ")}</span>
@@ -2555,11 +2636,116 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
 
 // ─── Pestaña: Atributos ───────────────────────────────────────────────────────
 
+// ─── Generación de características (PHB 2024, cap. 2, paso 3) ───────────────
+function GeneracionCaracteristicas({ char, u }) {
+  const metodo = char.metodoCar || "libre";
+  const { tras, dotes, otros } = modsCaracteristica(char);
+  const base = baseSegunMetodo(char);
+  const gastados = ATTRS.reduce((t, a) => t + (COSTE_PUNTOS[char.compra?.[a]] ?? 0), 0);
+  const valores = metodo === "estandar" ? MATRIZ_ESTANDAR : (char.tiradas || []).map(t => t.total);
+  const usados = Object.values(char.asignacion || {}).filter(v => v !== "" && v !== undefined).map(Number);
+  const tieneDon = (char.dotes || []).some(d => d.nombre.startsWith("★"));
+  const METODOS = [["libre", "Asignación libre"], ["estandar", "Matriz estándar"], ["tiradas", "Tiradas de dados"], ["puntos", "Sistema de puntos"]];
+  const th = { fontSize: 10, color: P.textDim, fontWeight: 400, padding: "2px 6px", textAlign: "center" };
+  const td = { padding: "3px 6px", textAlign: "center", fontSize: 13 };
+  const cambiarMetodo = m => u("metodoCar", m);
+  return (
+    <Card>
+      <SecTitle>Generación de características</SecTitle>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+        {METODOS.map(([m, et]) => (
+          <button key={m} onClick={() => cambiarMetodo(m)}
+            style={{ ...btnTexto, background: metodo === m ? `${P.gold}35` : "transparent" }}>{et}</button>
+        ))}
+      </div>
+      <div style={{ fontSize: 11, color: P.textDim, marginBottom: 8, lineHeight: 1.5 }}>
+        {metodo === "libre"    && "Escribe directamente la puntuación base de cada característica."}
+        {metodo === "estandar" && "Asigna 15, 14, 13, 12, 10 y 8, cada valor a una característica."}
+        {metodo === "tiradas"  && "Tira 4d6 seis veces (se descarta el dado menor) y asigna cada resultado a una característica."}
+        {metodo === "puntos"   && <>Tienes {PUNTOS_TOTALES} puntos; cada característica va de 8 a 15. Gastados: <b style={{ color: gastados > PUNTOS_TOTALES ? P.crimsonLt : P.goldLt }}>{gastados}</b> · Quedan: <b style={{ color: gastados > PUNTOS_TOTALES ? P.crimsonLt : P.goldLt }}>{PUNTOS_TOTALES - gastados}</b></>}
+      </div>
+      {metodo === "tiradas" && (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 8 }}>
+          <button style={btnTexto} onClick={() => { u("tiradas", Array.from({ length: 6 }, tirar4d6)); u("asignacion", {}); }}>
+            🎲 {(char.tiradas || []).length ? "Volver a tirar" : "Tirar 6 × 4d6"}
+          </button>
+          {(char.tiradas || []).map((t, i) => (
+            <span key={i} title={`Dados: ${t.dados.join(", ")}`} style={{ fontSize: 12, padding: "2px 6px", borderRadius: 4,
+              border: `1px solid ${P.border}`, opacity: usados.includes(i) ? 0.4 : 1 }}>
+              <b style={{ color: P.gold }}>{t.total}</b> <span style={{ color: P.textDim, fontSize: 10 }}>({t.dados.join("·")})</span>
+            </span>
+          ))}
+        </div>
+      )}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr>
+          <th style={{ ...th, textAlign: "left" }}>Característica</th><th style={th}>Base</th><th style={th}>Trasfondo</th>
+          <th style={th}>Dotes</th><th style={th}>Otros</th><th style={th}>Total</th><th style={th}>Mod.</th>
+        </tr></thead>
+        <tbody>
+          {ATTRS.map(a => {
+            const total = char[a];
+            const pasa = total > (tieneDon ? 30 : 20);
+            return (
+              <tr key={a} style={{ borderTop: `1px solid ${P.borderDim}` }}>
+                <td style={{ ...td, textAlign: "left", fontSize: 12 }}>{ATTR_NOMBRE[a]}</td>
+                <td style={td}>
+                  {metodo === "libre" && (
+                    <input type="number" value={char.base?.[a] ?? 10} min={1} max={30}
+                      onChange={e => u("base", { ...char.base, [a]: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
+                      style={{ ...baseInput, width: 52, textAlign: "center", padding: "2px 4px" }} />
+                  )}
+                  {metodo === "puntos" && (
+                    <div style={{ display: "flex", gap: 4, alignItems: "center", justifyContent: "center" }}>
+                      <button style={btnSmall} disabled={(char.compra?.[a] ?? 8) <= 8}
+                        onClick={() => u("compra", { ...char.compra, [a]: (char.compra?.[a] ?? 8) - 1 })}>−</button>
+                      <b style={{ minWidth: 20 }}>{char.compra?.[a] ?? 8}</b>
+                      <button style={btnSmall}
+                        disabled={(char.compra?.[a] ?? 8) >= 15 || gastados + (COSTE_PUNTOS[(char.compra?.[a] ?? 8) + 1] - COSTE_PUNTOS[char.compra?.[a] ?? 8]) > PUNTOS_TOTALES}
+                        onClick={() => u("compra", { ...char.compra, [a]: (char.compra?.[a] ?? 8) + 1 })}>+</button>
+                    </div>
+                  )}
+                  {(metodo === "estandar" || metodo === "tiradas") && (
+                    <select value={char.asignacion?.[a] ?? ""}
+                      onChange={e => u("asignacion", { ...char.asignacion, [a]: e.target.value === "" ? "" : Number(e.target.value) })}
+                      style={{ ...baseInput, width: 64, padding: "2px 4px", cursor: "pointer" }}>
+                      <option value="">—</option>
+                      {valores.map((v, i) => (usados.includes(i) && char.asignacion?.[a] !== i) ? null :
+                        <option key={i} value={i}>{v}</option>)}
+                    </select>
+                  )}
+                </td>
+                <td style={{ ...td, color: P.textDim }}>{tras[a] ? `+${tras[a]}` : "—"}</td>
+                <td style={{ ...td, color: P.textDim }}>{dotes[a] ? `+${dotes[a]}` : "—"}</td>
+                <td style={td}>
+                  <input type="number" value={otros[a] ?? 0}
+                    onChange={e => u("otrosMod", { ...char.otrosMod, [a]: Number(e.target.value) || 0 })}
+                    style={{ ...baseInput, width: 46, textAlign: "center", padding: "2px 4px" }} />
+                </td>
+                <td style={{ ...td, fontWeight: 700, color: pasa ? P.crimsonLt : P.gold }} title={pasa ? "Supera el máximo de 20 (30 con un don épico)" : ""}>
+                  {total}{pasa ? " ⚠" : ""}
+                </td>
+                <td style={{ ...td, color: P.goldLt }}>{fmtBono(calcMod(total))}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div style={{ fontSize: 10, color: P.textDim, marginTop: 6, lineHeight: 1.5 }}>
+        Trasfondo: se elige en «Básico». Dotes: elige la característica en cada dote («Combate»). Otros: objetos mágicos u otros efectos.
+        {(metodo === "estandar" || metodo === "tiradas") && " Las características sin asignar cuentan como 10."}
+      </div>
+    </Card>
+  );
+}
+
 function TabAtributos({ char, u, un }) {
   const prof = calcProf(nivelTotal(char.progresion));
   const percPasiva = 10 + habValor(char, HABS.find(h => h.id === "percepcion"));
 
   return (
+    <div style={{ display: "grid", gap: 12 }}>
+    <GeneracionCaracteristicas char={char} u={u} />
     <div style={{ display: "grid", gridTemplateColumns: "200px 1fr", gap: 12 }}>
 
       {/* Columna izquierda: puntuaciones + salvaciones */}
@@ -2593,11 +2779,7 @@ function TabAtributos({ char, u, un }) {
                   <div style={{ fontSize: 24, fontWeight: 700, color: P.gold, lineHeight: 1.1 }}>
                     {fmtBono(mod)}
                   </div>
-                  <input type="number" value={char[a]}
-                    onChange={e => u(a, Math.max(1, Math.min(30, Number(e.target.value))))}
-                    min={1} max={30}
-                    style={{ ...baseInput, textAlign: "center", width: "60px",
-                      fontSize: 13, padding: "2px 4px", margin: "4px auto 0" }} />
+                  <div style={{ fontSize: 13, color: P.text, marginTop: 2 }}>{char[a]}</div>
                 </div>
               );
             })}
@@ -2654,6 +2836,7 @@ function TabAtributos({ char, u, un }) {
           })}
         </div>
       </Card>
+    </div>
     </div>
   );
 }
@@ -2907,7 +3090,7 @@ function TabCombate({ char, u }) {
                     <div style={{ fontSize: 11, color: P.gold, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                       <span style={{ fontWeight: 700 }}>ASI:</span>
                       {asiInfo.elige ? (
-                        <span>+{asiInfo.elige} a característica elegida
+                        <span>+1 a {asiInfo.elige === 2 ? "dos características (o +2 a una: elige la misma dos veces)" : "una característica"}
                           {asiInfo.opciones ? ` (${asiInfo.opciones.map(a => ATTR_CORTO[a]).join("/")})` : ""}
                         </span>
                       ) : (
@@ -2915,18 +3098,17 @@ function TabCombate({ char, u }) {
                           <span key={a}>{ATTR_NOMBRE[a] || a} +{v}</span>
                         )
                       )}
-                      {ATTRS.filter(a => asiInfo[a]).map(a => (
-                        <div key={a} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                          <span>{ATTR_CORTO[a]}</span>
-                          <Num value={d.asi?.[a] || 0}
-                            onChange={v => {
-                              const newAsi = { ...(d.asi || {}), [a]: v };
-                              u("dotes", char.dotes.map((x, j) => j === i ? { ...x, asi: newAsi } : x));
-                            }}
-                            min={0} max={asiInfo[a]}
-                            style={{ width: 50, textAlign: "center" }} />
-                        </div>
-                      ))}
+                      {asiInfo.elige ? Array.from({ length: asiInfo.elige }, (_, k) => (
+                        <select key={k} value={d.asiSel?.[k] || ""}
+                          onChange={e => {
+                            const sel = [...(d.asiSel || [])]; sel[k] = e.target.value;
+                            u("dotes", char.dotes.map((x, j) => j === i ? { ...x, asiSel: sel } : x));
+                          }}
+                          style={{ ...baseInput, width: "auto", padding: "2px 6px", fontSize: 11, cursor: "pointer" }}>
+                          <option value="">+1 a…</option>
+                          {(asiInfo.opciones || ATTRS).map(a => <option key={a} value={a}>{ATTR_NOMBRE[a]}</option>)}
+                        </select>
+                      )) : <span style={{ color: P.textDim }}>(aplicado)</span>}
                     </div>
                   )}
                   <textarea value={d.desc}
@@ -3613,7 +3795,9 @@ const TABS = [
 
 export default function DnDCreator() {
   const [tab, setTab]   = useState("basico");
-  const [char, setChar] = useState(mkChar());
+  const [char, setCharRaw] = useState(mkChar());
+  // Toda actualización recalcula las puntuaciones finales (base + trasfondo + dotes + otros)
+  const setChar = f => setCharRaw(c => recalcCaracteristicas(typeof f === "function" ? f(c) : f));
 
   // Helpers de actualización
   const u  = (k, v)          => setChar(c => ({ ...c, [k]: v }));
@@ -3688,11 +3872,7 @@ export default function DnDCreator() {
       let next = { ...c, hab: { ...c.hab } };
 
       // 1. Deshacer ASI del trasfondo anterior (según lo que el jugador había elegido)
-      if (c.trasfondoAplicado && c.asiAplicado) {
-        for (const [attr, bonus] of Object.entries(c.asiAplicado)) {
-          next[attr] = (next[attr] || 10) - bonus;
-        }
-      }
+      // (las puntuaciones se recalculan solas a partir de asiAplicado)
 
       // 2. Quitar competencias y dote del trasfondo anterior
       const dataAnterior = DATOS_TRASFONDO[c.trasfondoAplicado];
@@ -3717,9 +3897,7 @@ export default function DnDCreator() {
         const sugerUno = sugeridos.find(([,b]) => b === 1)?.[0] || "";
         next.asiElegido = { dos: sugerDos, uno: sugerUno };
 
-        // 3b. Aplicar ASI según lo elegido
-        if (sugerDos) { next[sugerDos] = (next[sugerDos] || 10) + 2; }
-        if (sugerUno) { next[sugerUno] = (next[sugerUno] || 10) + 1; }
+        // 3b. Registrar ASI según lo elegido
         next.asiAplicado = {
           ...(sugerDos ? { [sugerDos]: 2 } : {}),
           ...(sugerUno ? { [sugerUno]: 1 } : {}),
@@ -3743,30 +3921,21 @@ export default function DnDCreator() {
 
   // Cuando el jugador cambia manualmente qué característica recibe +2 o +1
   const handleAsiTrasfondo = (campo, nuevoAttr) => {
-    // campo = "dos" | "uno"  — nuevoAttr = "fue"|"des"|"con"|"int"|"sab"|"car"|""
+    // campo = "dos" | "uno" | "modo" — nuevoAttr = "fue"|…|"car"|"" (o "21"|"111" si campo es "modo")
     setChar(c => {
       let next = { ...c };
-      const bonus = campo === "dos" ? 2 : 1;
-      const attrAnterior = c.asiElegido?.[campo] || "";
-
-      // Deshacer el bonus anterior para ese campo
-      if (attrAnterior) {
-        next[attrAnterior] = (next[attrAnterior] || 10) - bonus;
-      }
-
-      // Aplicar el nuevo
-      if (nuevoAttr) {
-        next[nuevoAttr] = (next[nuevoAttr] || 10) + bonus;
-      }
-
       // Actualizar asiElegido y asiAplicado
       const nuevoElegido = { ...c.asiElegido, [campo]: nuevoAttr };
       next.asiElegido = nuevoElegido;
 
-      // Reconstruir asiAplicado
+      // Reconstruir asiAplicado: +2/+1 a dos características distintas, o +1 a las tres del trasfondo
       const aplicado = {};
-      if (nuevoElegido.dos) aplicado[nuevoElegido.dos] = (aplicado[nuevoElegido.dos] || 0) + 2;
-      if (nuevoElegido.uno) aplicado[nuevoElegido.uno] = (aplicado[nuevoElegido.uno] || 0) + 1;
+      if (nuevoElegido.modo === "111") {
+        for (const a of (DATOS_TRASFONDO[c.trasfondo]?.elegibles || [])) aplicado[a] = 1;
+      } else {
+        if (nuevoElegido.dos) aplicado[nuevoElegido.dos] = (aplicado[nuevoElegido.dos] || 0) + 2;
+        if (nuevoElegido.uno && nuevoElegido.uno !== nuevoElegido.dos) aplicado[nuevoElegido.uno] = (aplicado[nuevoElegido.uno] || 0) + 1;
+      }
       next.asiAplicado = aplicado;
 
       return next;
@@ -3795,7 +3964,7 @@ export default function DnDCreator() {
       try {
         const data = JSON.parse(ev.target.result);
         // Merge with default to handle missing keys from older exports
-        setChar({ ...mkChar(), ...migrarPersonaje(data) });
+        setChar({ ...mkChar(), ...migrarPersonaje(migrarCaracteristicas(data)) });
       } catch {
         alert("Error al leer el archivo JSON. ¿Es un personaje válido?");
       }
