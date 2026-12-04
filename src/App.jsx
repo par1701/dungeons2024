@@ -4442,6 +4442,8 @@ export default function DnDCreator() {
       const { fs=8, bold=false, color="#111" } = opts;
       return `<div style="position:absolute;left:${cx}px;top:${cy}px;transform:translate(-50%,-50%);font-size:${fs}px;font-weight:${bold?"bold":"normal"};color:${color};line-height:1;white-space:nowrap">${txt}</div>`;
     };
+    // "abBox" = recuadro de texto con saltos de línea; un script reduce la letra hasta que quepa
+    const abBox = (inner, l, t, w, h, fs=7) => inner ? `<div class="fitbox" style="position:absolute;left:${l}px;top:${t}px;width:${w}px;height:${h}px;overflow:hidden;font-size:${fs}px;line-height:1.25;white-space:pre-line">${inner}</div>` : "";
     const dot = cond => cond ? "●" : "○";
     const dotE = cond => cond ? "◆" : "○";   // ◆ = maestría
     const habDot = h => { const e=char.exp[h.id]; const c=char.hab[h.id]; return e?"◆":c?"●":"○"; };
@@ -4520,6 +4522,25 @@ export default function DnDCreator() {
     // Inspiración
     const insStr = char.inspiracion ? "★" : "☆";
 
+    // ── Entrenamiento y competencias (PHB 2024: clase inicial completa; multiclase, lo reducido) ──
+    const clasesP = char.progresion.filter(p=>p.clase);
+    const ARM_INI = {Bárbaro:"LME",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LME",Explorador:"LME",Guerrero:"LMPE",Paladín:"LMPE",Pícaro:"L",Artífice:"LME"};
+    const ARM_MUL = {Bárbaro:"E",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LME",Explorador:"LME",Guerrero:"LME",Paladín:"LME",Pícaro:"L",Artífice:"LME"};
+    const ARMAS_INI = {Bárbaro:"Sencillas y marciales",Bardo:"Sencillas",Brujo:"Sencillas",Clérigo:"Sencillas",Druida:"Sencillas",Explorador:"Sencillas y marciales",Guerrero:"Sencillas y marciales",Hechicero:"Sencillas",Mago:"Sencillas",Monje:"Sencillas y marciales con la propiedad Ligera",Paladín:"Sencillas y marciales",Pícaro:"Sencillas y marciales con la propiedad Sutil o Ligera",Artífice:"Sencillas"};
+    const ARMAS_MUL = {Bárbaro:"Marciales",Explorador:"Marciales",Guerrero:"Marciales",Paladín:"Marciales"};
+    const nomDotes = char.dotes.map(d=>d.nombre||d);
+    const lineasProf = (char.proficiencias||"").split(/\n/).map(l=>l.trim()).filter(Boolean);
+    const entrArm = clasesP.map((p,i) => (i===0?ARM_INI:ARM_MUL)[p.clase]||"").join("")
+      + (nomDotes.some(n=>/Ligeramente Acorazado/.test(n))?"LE":"")
+      + (nomDotes.some(n=>/Moderadamente Acorazado/.test(n))?"M":"")
+      + (nomDotes.some(n=>/Muy Acorazado/.test(n))?"P":"")
+      + lineasProf.filter(l=>/^armaduras?\b/i.test(l)).map(l=>(/ligera/i.test(l)?"L":"")+(/media/i.test(l)?"M":"")+(/pesada/i.test(l)?"P":"")+(/escudo/i.test(l)?"E":"")).join("");
+    const armasTxt = [...new Set(clasesP.map((p,i)=>(i===0?ARMAS_INI:ARMAS_MUL)[p.clase]).filter(Boolean))].join("; ")
+      + lineasProf.filter(l=>/^armas?\s*:/i.test(l)).map(l=>"\n"+l.replace(/^armas?\s*:\s*/i,"")).join("");
+    const herrTxt = [DATOS_TRASFONDO[char.trasfondo]?.herramienta, ...lineasProf.filter(l=>!/^armas?\s*:|^armaduras?\b/i.test(l)).map(l=>l.replace(/^herramientas?\s*:\s*/i,""))]
+      .filter(Boolean).join("\n");
+    const espRasgosNombres = (DESC_RASGOS.esp[(char.especie||"").split(" (")[0]]||[]).map(([n])=>n);
+
     // ── Ataques overlay ──────────────────────────────────────────────────────────
     const atkOverlay = char.ataques.slice(0,6).map(x => vistaAtaque(char, x)).map((a,i) => {
       const y = [206,226,245,265,284,303][i];
@@ -4539,11 +4560,11 @@ export default function DnDCreator() {
     // Rasgos de especie (texto libre, partido por saltos de línea)
     const especieOverlay = (() => {
       let html = ""; let y = 598;
-      const lineas = esc(char.rasgosEspeciales||"").split(/\n/).filter(Boolean);
+      const lineas = [...espRasgosNombres.map(n=>"• "+n), ...(char.rasgosEspeciales||"").split(/\n/).filter(Boolean)];
       lineas.forEach(l => {
         if (y > 752) return;
-        html += ab(l, 231, y, {fs:6.5, w:163, fit:true});
-        y += 9;
+        html += ab(esc(l), 231, y, {fs:7, w:163, fit:true});
+        y += 11;
       });
       return html;
     })();
@@ -4578,7 +4599,7 @@ export default function DnDCreator() {
 
     // Conjuros tabla pg2
     const conjOverlay = (char.conjuros||[]).slice(0,30).map((c,i) => {
-      const y = 185 + i*19.31;
+      const y = 185.2 + i*19.43;
       const datos = CONJUROS_DB.find(x=>x.nombre===c.nombre)||{};
       const v = c.v ?? datos.v;
       const marcas = [(datos.dur||"").includes("Conc"), !!datos.ritual, (datos.c||"").includes("M")]
@@ -4595,6 +4616,24 @@ export default function DnDCreator() {
       let o = "";
       [545.5,556.5,567.5].forEach((x,i) => { if (i < mExitos) o += abC("◆", x, 44.5, {fs:9}); if (i < mFallos) o += abC("◆", x, 66, {fs:9}); });
       return o;
+    })();
+
+    // ── Hoja adicional: ataques y conjuros que no caben en la ficha ─────────────
+    const hojaExtra = (() => {
+      const ats = char.ataques.slice(6).map(x => vistaAtaque(char, x));
+      const cjs = (char.conjuros||[]).slice(30);
+      if (!ats.length && !cjs.length) return "";
+      const td = 'style="border-bottom:.5pt solid #bbb;padding:1.2mm 1.5mm;vertical-align:top"';
+      const th = 'style="border-bottom:1pt solid #7b0000;padding:1mm 1.5mm;text-align:left;font-size:6.5pt;color:#555;text-transform:uppercase"';
+      const tabla = (cab, filas) => `<table style="width:100%;border-collapse:collapse;font-size:7.5pt;margin-bottom:5mm"><tr>${cab.map(c=>`<th ${th}>${c}</th>`).join("")}</tr>${filas.map(f=>`<tr>${f.map(c=>`<td ${td}>${c}</td>`).join("")}</tr>`).join("")}</table>`;
+      return `<div class="txt-page">
+${ats.length ? `<div class="txt-h1">Armas y trucos de daño (continuación)</div>` + tabla(["Nombre","Bonif. atq./CD","Daño y tipo","Notas"],
+  ats.map(a => [esc(a.nombre||""), esc(a.bono||""), esc(a.dano||""), esc((a.tipo||"")+(a.maestria?` · ${a.maestria}`:""))])) : ""}
+${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)</div>` + tabla(["Nivel","Nombre","Tiempo","Alcance","C · R · M","Notas"],
+  cjs.map(c => { const d = CONJUROS_DB.find(x=>x.nombre===c.nombre)||{}; const v = c.v ?? d.v;
+    return [v===0?"T":String(v??""), (c.preparado?"◆ ":"")+esc(c.nombre), esc(d.t||""), esc(d.alc||""),
+      [(d.dur||"").includes("Conc")?"C":"", d.ritual?"R":"", (d.c||"").includes("M")?"M":""].filter(Boolean).join(" · "), esc(d.esc||"")]; })) : ""}
+</div>`;
     })();
 
     const html = `<!DOCTYPE html>
@@ -4698,6 +4737,11 @@ export default function DnDCreator() {
   ${salvRow("car", 128, 141.5, 536)}
   ${habsCar.map((h,i) => habRow(h, 128, 141.5, [555,569,583.5,597.5][i])).join("")}
 
+  <!-- ENTRENAMIENTO CON ARMADURAS, ARMAS Y HERRAMIENTAS -->
+  ${[["L",69.5],["M",104.4],["P",139.9],["E",177.7]].map(([k,x]) => entrArm.includes(k) ? abC("◆", x, 647.5, {fs:9}) : "").join("")}
+  ${abBox(esc(armasTxt), 16, 668, 180, 47)}
+  ${abBox(esc(herrTxt), 16, 728, 180, 34)}
+
   <!-- ATAQUES -->
   ${atkOverlay}
 
@@ -4726,7 +4770,16 @@ export default function DnDCreator() {
 
   <!-- CONJUROS (col derecha pg2) -->
   ${conjOverlay}
+
+  <!-- ASPECTO, HISTORIA, IDIOMAS, EQUIPO, MONEDAS -->
+  ${abBox(esc([[["Edad",char.edad],["Altura",char.altura],["Peso",char.peso],["Ojos",char.ojos],["Cabello",char.cabello],["Piel",char.piel]].filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(" · "), char.apariencia].filter(Boolean).join("\n")), 414, 34, 172, 63)}
+  ${abBox([["Rasgo de personalidad",char.rasgoPersonalidad],["Ideal",char.ideal],["Vínculo",char.vinculo],["Defecto",char.defecto]].filter(([,v])=>v).map(([k,v])=>`<b>${k}.</b> ${esc(v)}`).concat(char.historia?[esc(char.historia)]:[]).join("\n"), 414, 140, 172, 136)}
+  ${abBox(esc((char.lenguas||"").split(/\n/).map(l=>l.trim()).filter(Boolean).join(" · ")), 414, 343, 172, 31)}
+  ${abBox(esc([...(char.armas||[]).map(a=>a.nombre||a.arma||""), ...(char.armaduras||[]).map(a=>(a.nombre||"")+(a.equipada?" (equipada)":"")), ...(char.equipo||"").split(/\n/)].map(l=>l.trim()).filter(Boolean).join("\n")), 414, 411, 172, 175)}
+  ${[["pc",428],["pa",464],["pe",499.5],["po",535],["pp",570]].map(([k,x]) => char.monedas?.[k] ? abC(String(char.monedas[k]), x, 713.5, {fs:9, bold:true}) : "").join("")}
 </div>
+
+${hojaExtra}
 
 <!-- ═══════════════════ PÁGINA 3 (si hay contenido) ═══════════════════ -->
 ${hayPg3 ? `<div class="txt-page">
@@ -4741,6 +4794,7 @@ ${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conj
 <div class="txt-muted" style="font-size:6pt;margin-top:4mm">Resúmenes basados en el SRD 5.2.1 (CC BY 4.0, Wizards of the Coast) y en los libros oficiales; * = traducción no oficial.</div>
 </div>` : ""}
 
+<script>document.querySelectorAll(".fitbox").forEach(b=>{let f=parseFloat(b.style.fontSize);while(b.scrollHeight>b.clientHeight+0.5&&f>4.5){f-=0.25;b.style.fontSize=f+"px";}});</script>
 </body></html>`;
 
     const win = window.open("", "_blank", "width=860,height=1100");
