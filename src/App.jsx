@@ -3,7 +3,7 @@ import { useState } from "react";
 // ─── Datos del sistema ────────────────────────────────────────────────────────
 
 const HABS = [
-  { id: "acrobacia",      nombre: "Acrobacia",           attr: "des" },
+  { id: "acrobacia",      nombre: "Acrobacias",           attr: "des" },
   { id: "trato_animales", nombre: "Trato con Animales",  attr: "sab" },
   { id: "arcanos",        nombre: "Arcanos",             attr: "int" },
   { id: "atletismo",      nombre: "Atletismo",           attr: "fue" },
@@ -15,7 +15,7 @@ const HABS = [
   { id: "medicina",       nombre: "Medicina",            attr: "sab" },
   { id: "naturaleza",     nombre: "Naturaleza",          attr: "int" },
   { id: "percepcion",     nombre: "Percepción",          attr: "sab" },
-  { id: "actuacion",      nombre: "Actuación",           attr: "car" },
+  { id: "actuacion",      nombre: "Interpretación",           attr: "car" },
   { id: "persuasion",     nombre: "Persuasión",          attr: "car" },
   { id: "religion",       nombre: "Religión",            attr: "int" },
   { id: "juego_manos",    nombre: "Juego de Manos",      attr: "des" },
@@ -1425,7 +1425,7 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
               style={{ fontSize: 20, fontFamily: "Cinzel, serif", padding: "6px 10px" }} />
           </Field>
           <div style={{ textAlign: "center", flexShrink: 0 }}>
-            <Lbl>Inspiración</Lbl>
+            <Lbl>Inspiración heroica</Lbl>
             <button onClick={() => u("inspiracion", !char.inspiracion)} style={{
               width: 46, height: 46, borderRadius: "50%",
               background: char.inspiracion ? P.gold : "transparent",
@@ -1649,7 +1649,7 @@ function TabAtributos({ char, u, un }) {
 
         {/* Info rápida */}
         <Card style={{ textAlign: "center" }}>
-          <div style={{ fontSize: 11, color: P.textDim, marginBottom: 4 }}>Bono de Competencia</div>
+          <div style={{ fontSize: 11, color: P.textDim, marginBottom: 4 }}>Bonificador de competencia</div>
           <div style={{ fontSize: 28, fontWeight: 700, color: P.gold, fontFamily: "Cinzel, serif" }}>
             {fmtBono(prof)}
           </div>
@@ -1860,13 +1860,13 @@ function TabCombate({ char, u }) {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
           <div>
-            <Lbl>Pool de Dados (de clases)</Lbl>
+            <Lbl>Dados de golpe</Lbl>
             <div style={{ fontSize: 13, color: P.goldLt, padding: "6px 0", lineHeight: 1.6 }}>
               {dadosGolpeTexto(char.progresion)}
             </div>
           </div>
           <div>
-            <Lbl>Dados Usados / Disponibles</Lbl>
+            <Lbl>Usados / Total</Lbl>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <Num value={char.dadoGolpeUsado}
                 onChange={v => u("dadoGolpeUsado", Math.max(0, v))} min={0}
@@ -1883,7 +1883,7 @@ function TabCombate({ char, u }) {
 
       {/* Tiradas de muerte */}
       <Card>
-        <SecTitle>Tiradas de Muerte</SecTitle>
+        <SecTitle>Salvaciones contra la muerte</SecTitle>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
           {[
             { key: "muerteExito", label: "✓ Éxitos",  color: "#4a9c4a" },
@@ -1914,7 +1914,7 @@ function TabCombate({ char, u }) {
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
               <tr style={{ borderBottom: `1px solid ${P.border}` }}>
-                {["Nombre", "Bono de Ataque", "Daño / Tipo", "Maestría (2024)", ""].map((h, i) => (
+                {["Nombre", "Bonificador de ataque", "Daño / Tipo", "Maestría (2024)", ""].map((h, i) => (
                   <th key={i} style={{ textAlign: "left", padding: "4px 6px",
                     color: P.textDim, fontFamily: "Cinzel, serif", fontSize: 10,
                     textTransform: "uppercase" }}>{h}</th>
@@ -2162,16 +2162,16 @@ function TabConjuros({ char, u }) {
 
       {/* ── Aptitud de conjuración ── */}
       <Card>
-        <SecTitle>Aptitud de Conjuración</SecTitle>
+        <SecTitle>Aptitud mágica</SecTitle>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
-          <Field label="Atributo">
+          <Field label="Característica de conjuración">
             <Sel value={char.conjAttr} onChange={v => u("conjAttr", v)}
               options={ATTRS.map(a => ATTR_NOMBRE[a])} placeholder="— elige —" />
           </Field>
           <Field label="CD de Conjuro">
             <Num value={char.cdConjuro} onChange={v => u("cdConjuro", v)} />
           </Field>
-          <Field label="Bono de Ataque">
+          <Field label="Bonificador de ataque">
             <Inp value={char.bonusAtaqueConjuro} onChange={v => u("bonusAtaqueConjuro", v)} placeholder="+0" />
           </Field>
         </div>
@@ -2179,7 +2179,7 @@ function TabConjuros({ char, u }) {
 
       {/* ── Ranuras ── */}
       <Card>
-        <SecTitle>Ranuras de Conjuro</SecTitle>
+        <SecTitle>Espacios de conjuro</SecTitle>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
           {[1,2,3,4,5,6,7,8,9].map(n => {
             const r = char.ranuras[n];
@@ -2613,7 +2613,7 @@ function TabEquipo({ char, u, un }) {
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Card>
-          <SecTitle>Proficiencias</SecTitle>
+          <SecTitle>Competencias con herramientas</SecTitle>
           <Ta value={char.proficiencias} onChange={v => u("proficiencias", v)}
             placeholder={"Armaduras: Ligera, Media\nArmas: Marciales, Simples\nHerramientas: Instrumentos de cuerda"}
             rows={6} />
@@ -2686,7 +2686,7 @@ function TabTrasfondo({ char, u }) {
 
 const TABS = [
   { id: "basico",     label: "Básico" },
-  { id: "atributos",  label: "Atributos" },
+  { id: "atributos",  label: "Características" },
   { id: "combate",    label: "Combate" },
   { id: "conjuros",   label: "Conjuros" },
   { id: "equipo",     label: "Equipo" },
