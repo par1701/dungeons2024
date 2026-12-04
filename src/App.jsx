@@ -40,7 +40,6 @@ const ESPECIES = [
   "Orco",
   "Tiefling",
   // ── Subespecies de PHB ────────────────────────────────
-  "Dracónido Abismal",
   "Dracónido Cromático",
   "Dracónido de Gema",
   "Dracónido Metálico",
