@@ -4609,7 +4609,7 @@ export default function DnDCreator() {
 <html lang="es"><head><meta charset="UTF-8">
 <title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
-  @page { size: 603pt 774pt; margin: 0; }
+  @page { size: A4; margin: 20mm 5mm; }
   @page txt { size: A4; margin: 12mm 12mm 10mm; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
@@ -4638,6 +4638,7 @@ export default function DnDCreator() {
   .txt-rasgo{ font-size:7pt; margin-left:3mm; margin-bottom:.8mm; line-height:1.3; }
   .txt-clase{ margin-bottom:3mm; }
   .txt-muted{ color:#888; font-style:italic; }
+  @media print { .sheet-page { zoom: 1.25; margin: 0 auto; } }
   @media screen {
     body { background:#ccc; }
     .sheet-page { margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
