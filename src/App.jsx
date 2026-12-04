@@ -2970,399 +2970,333 @@ export default function DnDCreator() {
 
     const hayPg3 = dotesTxt || rasgosTextoLargo || conjurosTxt;
 
+    // ── URL base de los assets (funciona en dev y en GitHub Pages) ─────────────
+    const baseURL = window.location.href.replace(/\/[^/]*$/, "");
+
+    // ── Helpers de posicionamiento overlay ──────────────────────────────────────
+    // "ab" = elemento position:absolute con coords calibradas al container 603×774
+    const ab = (txt, l, t, opts={}) => {
+      const { w, fs=8, bold=false, color="#111", align="left", lh="1" } = opts;
+      const fw = bold ? "bold" : "normal";
+      const ta = align === "center" ? "center" : align === "right" ? "right" : "left";
+      const wPx = w ? `width:${w}px;` : "";
+      return `<div style="position:absolute;left:${l}px;top:${t}px;${wPx}font-size:${fs}px;font-weight:${fw};color:${color};line-height:${lh};text-align:${ta};white-space:nowrap">${txt}</div>`;
+    };
+    const dot = cond => cond ? "●" : "○";
+    const dotE = cond => cond ? "◆" : "○";   // ◆ = maestría
+    const habDot = h => { const e=char.exp[h.id]; const c=char.hab[h.id]; return e?"◆":c?"●":"○"; };
+
+    // Filas de habilidades (punto + valor) en el overlay
+    // x_dot = posición del símbolo, x_val = alineación derecha del número, y = top
+    const habRow = (h, x_dot, x_val, y_top) => {
+      const v = hv(h);
+      return ab(habDot(h), x_dot, y_top, {fs:7}) +
+             ab(fm(v), x_val-14, y_top, {w:14, fs:7.5, align:"right"});
+    };
+    const salvRow = (attr, x_dot, x_val, y_top) => {
+      const c = char.salv[attr];
+      return ab(dot(c), x_dot, y_top, {fs:7}) +
+             ab(fm(sv(attr)), x_val-14, y_top, {w:14, fs:7.5, align:"right"});
+    };
+
+    // ── Rasgos de clase (texto corto para col-3 pág 1) ──────────────────────────
+    const rasgosClaseLineas = char.progresion.filter(p=>p.clase).flatMap(p => {
+      const rasgos = RASGOS_CLASE[p.clase] || {};
+      const sub    = p.subclase ? (RASGOS_SUBCLASE[p.subclase] || {}) : {};
+      const lineas = [];
+      for (let n = 1; n <= (p.niveles||0); n++) {
+        (rasgos[n]||[]).forEach(r => lineas.push(r));
+        (sub[n]||[]).forEach(r => lineas.push(r));
+      }
+      return lineas;
+    });
+
+    // ── Overlay página 1 ─────────────────────────────────────────────────────────
+    const profStr = fm(profV);
+    const nT2 = nivelTotal(char.progresion);
+
+    // Clase / subclase resumida
+    const claseResumen = char.progresion.filter(p=>p.clase)
+      .map(p => `${p.clase}${p.subclase?` (${p.subclase})`:""} ${p.niveles}`).join(" / ") || "—";
+
+    // CA efectiva
+    const caEfectiva = char.caPersonalizada ?? (() => {
+      const tA = (char.armaduras||[]).some(a=>a.equipada && a.tipo!=="Escudo");
+      const tE = (char.armaduras||[]).some(a=>a.equipada && a.tipo==="Escudo");
+      const cls = char.progresion.map(p=>p.clase);
+      const sub = char.progresion.map(p=>p.subclase);
+      if (tA) return 10 + md(char.des);
+      if (cls.includes("Monje") && !tE) return 10 + md(char.des) + md(char.sab);
+      if (cls.includes("Bárbaro")) return 10 + md(char.des) + md(char.con);
+      if (cls.includes("Hechicero") && sub.includes("✦ Linaje Dracónico")) return 13 + md(char.des);
+      return 10 + md(char.des);
+    })();
+
+    // Dados de golpe gastados
+    const dadosGastadosTxt = (() => {
+      const g = Object.values(char.dadosGolpe||{}).reduce((s,v)=>s+(v.gastados||0),0);
+      return g > 0 ? `${g} gast.` : "0 gast.";
+    })();
+
+    // Velocidad
+    const velStr = char.velocidad ? `${char.velocidad}m` : "9m";
+
+    // Tamaño
+    const tamStr = char.tamano || "M";
+
+    // Rasgos de especie
+    const especieRasgos = (char.rasgosEspecie||[]).map(r=>r.nombre||r).join(" · ");
+
+    // Dotes nombres cortos
+    const dotesNombres = char.dotes.map(d=>d.nombre||d).join("\n");
+
+    // Conjuros: habilidad de conjuración, DC, bonificador
+    const claseMaga  = char.progresion.find(p => ["Mago","Clérigo","Druida","Paladín","Explorador","Pícaro","Hechicero","Brujo","Bardo"].includes(p.clase));
+    const attrConj = {Mago:"int",Clérigo:"sab",Druida:"sab",Paladín:"car",Explorador:"sab",Pícaro:"int",Hechicero:"car",Brujo:"car",Bardo:"car"}[claseMaga?.clase] || "int";
+    const dcConj   = 8 + profV + md(char[attrConj]);
+    const bonConj  = profV + md(char[attrConj]);
+
+    // Muertes
+    const mExitos = (char.muerteExitos||0);
+    const mFallos = (char.muerteFallos||0);
+
+    // Inspiración
+    const insStr = char.inspiracion ? "★" : "☆";
+
+    // ── Ataques overlay ──────────────────────────────────────────────────────────
+    const atkOverlay = char.ataques.slice(0,10).map((a,i) => {
+      const y = 180 + i*15;
+      return ab(esc(a.nombre||""), 226, y, {fs:7, w:120}) +
+             ab(esc(a.bono||""), 350, y, {fs:7, w:52, align:"right"}) +
+             ab(esc(a.dano||""), 408, y, {fs:7, w:60}) +
+             ab(esc((a.tipo||"")+(a.maestria?` · ${a.maestria}`:"")), 470, y, {fs:6.5, w:128});
+    }).join("");
+
+    // Rasgos de clase (multilínea dentro del área)
+    const rasgosClaseOverlay = (() => {
+      let html = ""; let y = 365;
+      rasgosClaseLineas.forEach(l => {
+        if (y > 555) return;
+        html += ab("• "+esc(l), 226, y, {fs:6.5, w:375});
+        y += 10;
+      });
+      return html;
+    })();
+
+    // Especie (multilínea)
+    const especieOverlay = (() => {
+      let html = ""; let y = 592;
+      (char.rasgosEspecie||[]).forEach(r => {
+        if (y > 770) return;
+        html += ab("· "+(r.nombre||r), 228, y, {fs:6.5, w:172});
+        y += 10;
+      });
+      return html;
+    })();
+
+    // Dotes (multilínea)
+    const dotesOverlay = (() => {
+      let html = ""; let y = 592;
+      char.dotes.forEach(d => {
+        if (y > 770) return;
+        html += ab("◆ "+(d.nombre||d), 408, y, {fs:7, w:190});
+        y += 12;
+      });
+      return html;
+    })();
+
+    // Habilidades col1 (FUE / DES / CON)
+    const habsFue  = HABS.filter(h=>h.attr==="fue");
+    const habsDes  = HABS.filter(h=>h.attr==="des");
+    const habsInt  = HABS.filter(h=>h.attr==="int");
+    const habsSab  = HABS.filter(h=>h.attr==="sab");
+    const habsCar  = HABS.filter(h=>h.attr==="car");
+
+    // Salvaciones pg2 (espacios de conjuro y conjuros)
+    const slotOverlay = [1,2,3,4,5,6,7,8,9].map(n => {
+      const r = char.ranuras[n]; if (!r?.max) return "";
+      const y = 155 + (n-1)*18;
+      const gems = Array.from({length:r.max},(_, i) =>
+        `<span style="color:${i<r.usadas?"#111":"#888"}">${i<r.usadas?"◆":"◇"}</span>`).join(" ");
+      return ab(`${r.max}`, 310, y, {fs:9, bold:true, w:20, align:"center"}) +
+             `<div style="position:absolute;left:340px;top:${y}px;font-size:10px">${gems}</div>` +
+             ab(`${r.usadas}`, 540, y, {fs:9, w:28, align:"center"});
+    }).join("");
+
+    // Conjuros tabla pg2
+    const conjOverlay = (() => {
+      let html = ""; let y = 350;
+      (char.conjuros||[]).forEach(c => {
+        if (y > 740) return;
+        const datos = CONJUROS.find(x=>x.nombre===c.nombre)||{};
+        const conc = (datos.dur||"").includes("Conc")?"◆":"◇";
+        const ritu = datos.ritual?"◆":"◇";
+        const mate = (datos.c||"").includes("M")?"◆":"◇";
+        html += ab(c.v===0?"T":String(c.v), 10, y, {fs:7, w:16, align:"center"}) +
+                ab((c.preparado?"◆ ":"○ ")+esc(c.nombre), 28, y, {fs:7, w:200}) +
+                ab(esc(datos.t||""), 230, y, {fs:6.5, w:80}) +
+                ab(esc(datos.alc||""), 312, y, {fs:6.5, w:80}) +
+                ab(`${conc}C ${ritu}R ${mate}M`, 420, y, {fs:6.5, w:80}) +
+                ab(esc(datos.esc||""), 500, y, {fs:6.5, w:100});
+        y += 11;
+      });
+      return html;
+    })();
+
+    // Diamantes de salvaciones muerte
+    const salvMuerteOverlay = (() => {
+      let o = "";
+      for (let i=0;i<3;i++) o += ab(i < mExitos ? "◆" : "◇", 562+i*10, 36, {fs:8});
+      for (let i=0;i<3;i++) o += ab(i < mFallos ? "◆" : "◇", 562+i*10, 60, {fs:8});
+      return o;
+    })();
+
     const html = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8">
 <title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
-  @page { size: A4 portrait; margin: 6mm; }
-  *{ box-sizing:border-box; margin:0; padding:0; }
-  body{ font-family:'Book Antiqua',Palatino,Georgia,serif; font-size:7pt; color:#111;
-        background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  @page { size: 603pt 774pt; margin: 0; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .sheet-page {
+    position: relative;
+    width: 603px; height: 774px;
+    page-break-after: always;
+    overflow: hidden;
+  }
+  .sheet-page img.bg {
+    position:absolute; left:0; top:0; width:603px; height:774px;
+  }
+  /* página de texto extra (pg3) */
+  .txt-page {
+    page-break-before: always;
+    padding: 15mm 15mm 10mm;
+    font-family: 'Book Antiqua', Palatino, Georgia, serif;
+    font-size: 8pt; color: #111;
+  }
+  .txt-h1 { font-size:11pt; font-weight:bold; color:#7b0000;
+            border-bottom:1pt solid #7b0000; margin-bottom:3mm; margin-top:5mm; text-transform:uppercase; letter-spacing:.08em; }
+  .txt-blk { margin-bottom:3mm; }
+  .txt-tit { font-size:9pt; font-weight:bold; color:#333; margin-bottom:1mm; }
+  .txt-tags { font-size:7pt; color:#555; margin-bottom:1mm; }
+  .txt-bod  { font-size:7.5pt; line-height:1.4; }
+  .txt-niv  { font-size:7pt; font-weight:bold; color:#7b0000; margin:.5mm 0; text-transform:uppercase; }
+  .txt-rasgo{ font-size:7.5pt; margin-left:3mm; margin-bottom:.5mm; }
+  .txt-clase{ margin-bottom:4mm; }
+  .txt-muted{ color:#888; font-style:italic; }
+  @media screen {
+    body { background:#ccc; }
+    .sheet-page { margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+    .txt-page { background:#fff; max-width:603px; margin:10px auto; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  }
+</style>
+</head><body>
 
-  /* ── Layout global ── */
-  .pg{ page-break-before:always; }
-  .row{ display:flex; gap:1.5mm; }
-  .col1{ width:52mm; flex-shrink:0; }
-  .col2{ width:50mm; flex-shrink:0; }
-  .col3{ flex:1; }
-  .col-left{ width:120mm; flex-shrink:0; }
-  .col-right{ flex:1; }
+<!-- ═══════════════════ PÁGINA 1 ═══════════════════ -->
+<div class="sheet-page">
+  <img class="bg" src="${baseURL}/sheet_p1.jpg" alt="">
 
-  /* ── Sección genérica ── */
-  .sec{ border:.7pt solid #555; margin-bottom:1.5mm; page-break-inside:avoid; }
-  .sec-t{ background:#333; color:#fff; font-size:5pt; text-transform:uppercase;
-           letter-spacing:.15em; padding:.7mm 1.5mm; font-weight:bold; }
-  .sec-b{ padding:1mm 1.5mm; }
+  <!-- HEADER: nombre, trasfondo, clase/nivel, especie/subclase -->
+  ${ab(esc(char.nombre||""), 10, 25, {fs:9, bold:true, w:238})}
+  ${ab(esc(char.trasfondo||""), 10, 56, {fs:8, w:128})}
+  ${ab(esc(claseResumen), 145, 56, {fs:7.5, w:112})}
+  ${ab(String(nT2), 252, 36, {fs:16, bold:true, w:46, align:"center"})}
+  ${ab(esc(char.px||"0"), 252, 72, {fs:7.5, w:46, align:"center"})}
+  ${ab(esc(char.especie||""), 10, 72, {fs:8, w:128})}
+  ${ab(char.progresion.filter(p=>p.subclase).map(p=>p.subclase).join(" / ") || "", 145, 72, {fs:7, w:112})}
 
-  /* ── Header página 1 ── */
-  .hdr{ border:1pt solid #555; margin-bottom:1.5mm; }
-  .hdr-top{ display:flex; gap:0; }
-  .hdr-main{ flex:1; padding:1mm 2mm; }
-  .hdr-right{ display:flex; flex-direction:column; border-left:.7pt solid #ccc; }
-  .hdr-field{ display:flex; flex-wrap:wrap; gap:0; }
-  .hf{ padding:.8mm 1.5mm; border-right:.5pt solid #ddd; border-bottom:.5pt solid #ddd; }
-  .hf:last-child{ border-right:none; }
-  .hf .lb{ display:block; font-size:4.5pt; color:#7b0000; text-transform:uppercase;
-            letter-spacing:.1em; margin-bottom:.3mm; }
-  .hf .vl{ font-size:7.5pt; font-weight:bold; }
-  .pname{ font-size:13pt; font-weight:bold; letter-spacing:.05em; color:#111; margin-bottom:1mm; }
-  .nivel-box{ width:17mm; border-left:.7pt solid #ccc; display:flex; flex-direction:column;
-              align-items:center; justify-content:center; text-align:center; padding:2mm 1mm; }
-  .nivel-num{ font-size:18pt; font-weight:bold; line-height:1; }
-  .nivel-lbl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.1em; color:#7b0000; }
-  .hdr-stats{ display:flex; }
-  .hstat{ flex:1; border-left:.7pt solid #ccc; padding:1mm 1.5mm; text-align:center; }
-  .hstat .hl{ font-size:4pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
-              display:block; margin-bottom:.3mm; }
-  .hstat .hv{ font-size:11pt; font-weight:bold; }
-  .hstat .hsub{ display:flex; gap:2mm; justify-content:center; font-size:5pt; }
-  .hstat .hsub span{ display:flex; flex-direction:column; align-items:center; }
-  .dc-row{ display:flex; gap:1mm; justify-content:center; margin-top:.5mm; }
-  .dc{ width:3mm; height:3mm; border-radius:50%; border:.7pt solid currentColor; display:inline-block; }
-  .dc.f{ background:currentColor; }
+  <!-- CA, PG, Dados, Muerte -->
+  ${ab(String(caEfectiva), 332, 44, {fs:16, bold:true, w:68, align:"center"})}
+  ${ab(String(char.pgTemp||0), 405, 59, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(String(char.pgActuales ?? (char.pgMax||"?")), 405, 76, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(String(char.pgMax||"?"), 452, 76, {fs:11, bold:true, w:42, align:"center"})}
+  ${ab(dadosTxt, 500, 55, {fs:7.5, w:52, align:"center"})}
+  ${ab(dadosGastadosTxt, 500, 71, {fs:7, w:52, align:"center"})}
+  ${salvMuerteOverlay}
 
-  /* ── Banner D&D ── */
-  .dnd-banner{ text-align:center; font-size:11pt; font-weight:bold; letter-spacing:.4em;
-               text-transform:uppercase; margin:1.5mm 0 1.5mm; border-top:.5pt solid #ccc;
-               border-bottom:.5pt solid #ccc; padding:.8mm 0; color:#111; }
+  <!-- POST-BANNER: bonif, iniciativa, velocidad, tamaño, perc.pasiva -->
+  ${ab(profStr, 28, 124, {fs:16, bold:true, w:48, align:"center"})}
+  ${ab(fm(md(char.des)), 218, 124, {fs:16, bold:true, w:58, align:"center"})}
+  ${ab(velStr, 296, 124, {fs:11, bold:true, w:58, align:"center"})}
+  ${ab(tamStr, 372, 124, {fs:11, bold:true, w:58, align:"center"})}
+  ${ab(String(percPas), 462, 124, {fs:14, bold:true, w:60, align:"center"})}
 
-  /* ── Col1: atributos ── */
-  .badge-row{ display:flex; gap:1.5mm; margin-bottom:1.5mm; }
-  .badge{ flex:1; border:.7pt solid #555; text-align:center; padding:1mm; }
-  .badge .bv{ font-size:12pt; font-weight:bold; display:block; line-height:1; }
-  .badge .bl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
-              display:block; margin-top:.3mm; }
-  .attrblk{ border:.7pt solid #555; margin-bottom:1.5mm; padding:1mm; }
-  .attrname{ font-size:5pt; text-transform:uppercase; letter-spacing:.12em; color:#7b0000;
-             font-weight:bold; text-align:center; margin-bottom:.5mm; }
-  .attrrow{ display:flex; align-items:center; gap:1.5mm; margin-bottom:.5mm; }
-  .attrmod{ font-size:18pt; font-weight:bold; width:14mm; text-align:center;
-            border:.7pt solid #555; padding:.5mm; line-height:1; }
-  .attrscore{ font-size:5pt; }
-  .ascl{ color:#7b0000; text-transform:uppercase; letter-spacing:.08em; }
-  .ascv{ font-size:9pt; font-weight:bold; }
-  .hrow{ display:flex; align-items:center; gap:1mm; margin-bottom:.4mm; }
-  .hdot{ font-size:7pt; width:3mm; text-align:center; color:#bbb; flex-shrink:0; }
-  .hdot.comp{ color:#333; }
-  .hdot.exp{ color:#c8922a; }
-  .hval{ font-size:7pt; font-weight:bold; width:5.5mm; text-align:right; flex-shrink:0; }
-  .hnm{ font-size:6.5pt; }
-  .comp-box{ border:.7pt solid #555; padding:1mm 1.5mm; margin-top:1.5mm; }
-  .comp-tit{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.12em; color:#7b0000;
-             font-weight:bold; margin-bottom:.5mm; }
-  .comp-line{ font-size:6pt; margin-bottom:.3mm; }
-  .dia{ font-size:8pt; }
+  <!-- FUERZA (col1) -->
+  ${ab(fm(md(char.fue)), 35, 211, {fs:18, bold:true, w:46, align:"center"})}
+  ${ab(String(char.fue), 55, 237, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("fue", 18, 50, 251)}
+  ${habsFue.map((h,i) => habRow(h, 18, 50, 263+i*13)).join("")}
 
-  /* ── Col3: combate ── */
-  .top-badges{ display:flex; gap:1.5mm; margin-bottom:1.5mm; }
-  .tbadge{ flex:1; border:.7pt solid #555; text-align:center; padding:1mm; }
-  .tbadge .tv{ font-size:12pt; font-weight:bold; display:block; line-height:1; }
-  .tbadge .tl{ font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em; color:#7b0000;
-               display:block; margin-top:.3mm; }
-  table.atk{ width:100%; border-collapse:collapse; font-size:6.5pt; }
-  table.atk th{ background:#eee; color:#333; font-size:5pt; text-transform:uppercase;
-                letter-spacing:.08em; padding:.7mm 1.5mm; text-align:left;
-                border-bottom:.5pt solid #555; }
-  table.atk td{ padding:.5mm 1.5mm; border-bottom:.3pt solid #eee; }
-  .rasgo-caja{ min-height:40mm; }
-  .esp-dotes{ display:flex; gap:1.5mm; }
-  .esp-dotes>div{ flex:1; border:.7pt solid #555; min-height:18mm; }
+  <!-- DESTREZA (col1) -->
+  ${ab(fm(md(char.des)), 35, 316, {fs:18, bold:true, w:46, align:"center"})}
+  ${ab(String(char.des), 55, 338, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("des", 18, 50, 353)}
+  ${habsDes.map((h,i) => habRow(h, 18, 50, 365+i*13)).join("")}
 
-  /* ── Página 2: magia ── */
-  .aptitud-row{ display:flex; gap:3mm; margin-bottom:1.5mm; flex-wrap:wrap; }
-  .aptitud-item{ }
-  .apt-l{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.08em; display:block; }
-  .apt-v{ font-size:9pt; font-weight:bold; }
-  table.slots{ width:100%; border-collapse:collapse; font-size:6.5pt; margin-bottom:1.5mm; }
-  table.slots th{ background:#eee; font-size:5pt; text-transform:uppercase; letter-spacing:.08em;
-                  padding:.5mm 1.5mm; text-align:left; border-bottom:.5pt solid #555; color:#333; }
-  table.slots td{ padding:.5mm 1.5mm; border-bottom:.3pt solid #eee; }
-  .sln{ font-weight:bold; width:14mm; }
-  .slv{ width:12mm; text-align:center; }
-  .slg{ }
-  .gem{ font-size:8pt; color:#555; }
-  .gem.used{ color:#c8922a; }
-  table.conj{ width:100%; border-collapse:collapse; font-size:6pt; }
-  table.conj th{ background:#eee; font-size:4.5pt; text-transform:uppercase; letter-spacing:.08em;
-                 padding:.5mm 1mm; text-align:left; border-bottom:.5pt solid #555; color:#333; }
-  table.conj td{ padding:.4mm 1mm; border-bottom:.2pt solid #eee; vertical-align:top; }
-  .cn{ width:5mm; text-align:center; font-weight:bold; }
-  .cname{ width:35mm; }
-  .ctime{ width:20mm; }
-  .calc{ width:16mm; }
-  .ccrm{ width:18mm; font-size:5pt; letter-spacing:.05em; }
-  .cnotes{ }
+  <!-- CONSTITUCIÓN (col1) -->
+  ${ab(fm(md(char.con)), 35, 475, {fs:18, bold:true, w:46, align:"center"})}
+  ${ab(String(char.con), 55, 497, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("con", 18, 50, 512)}
 
-  /* ── Col derecha pg2 ── */
-  .aspecto{ border:.7pt solid #555; min-height:35mm; margin-bottom:1.5mm; }
-  .hist-sec{ border:.7pt solid #555; margin-bottom:1.5mm; padding:1mm; min-height:12mm; }
-  .hist-t{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.12em;
-           font-weight:bold; margin-bottom:.5mm; }
-  .hist-v{ font-size:6.5pt; line-height:1.4; white-space:pre-wrap; }
-  .coins{ display:flex; gap:1mm; flex-wrap:wrap; }
-  .coin{ border:.5pt solid #aaa; padding:.3mm 1mm; text-align:center; min-width:8mm; }
-  .coinv{ font-weight:bold; font-size:7.5pt; }
-  .coink{ font-size:4.5pt; color:#7b0000; text-transform:uppercase; }
+  <!-- INSPIRACIÓN -->
+  ${ab(char.inspiracion ? "★" : "☆", 42, 556, {fs:14, bold:true, w:30, align:"center"})}
 
-  /* ── Página 3: textos ── */
-  .txt-h1{ font-size:9pt; font-weight:bold; text-transform:uppercase; letter-spacing:.15em;
-           border-bottom:.7pt solid #555; padding-bottom:1mm; margin-bottom:2mm; color:#7b0000; }
-  .txt-blk{ margin-bottom:3mm; page-break-inside:avoid; }
-  .txt-tit{ font-size:8pt; font-weight:bold; color:#7b0000; margin-bottom:.5mm; }
-  .txt-tags{ font-size:5.5pt; color:#555; margin-bottom:.5mm; }
-  .txt-bod{ font-size:7pt; line-height:1.5; }
-  .txt-muted{ color:#aaa; font-style:italic; }
-  .txt-clase{ margin-bottom:3mm; page-break-inside:avoid; }
-  .txt-niv{ font-size:5.5pt; color:#7b0000; text-transform:uppercase; letter-spacing:.1em;
-            font-weight:bold; margin:.8mm 0 .3mm; }
-  .txt-rasgo{ font-size:7pt; line-height:1.4; padding-left:2mm; }
+  <!-- INTELIGENCIA (col2) -->
+  ${ab(fm(md(char.int)), 135, 150, {fs:18, bold:true, w:48, align:"center"})}
+  ${ab(String(char.int), 155, 173, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("int", 118, 150, 189)}
+  ${habsInt.map((h,i) => habRow(h, 118, 150, 200+i*12)).join("")}
 
-  @media print{ body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
-</style></head><body>
+  <!-- SABIDURÍA (col2) -->
+  ${ab(fm(md(char.sab)), 135, 318, {fs:18, bold:true, w:48, align:"center"})}
+  ${ab(String(char.sab), 155, 338, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("sab", 118, 150, 352)}
+  ${habsSab.map((h,i) => habRow(h, 118, 150, 363+i*13)).join("")}
 
-<!-- ═══════════════════════════════════════ PÁGINA 1 ═══════════════════════════════════════ -->
+  <!-- CARISMA (col2) -->
+  ${ab(fm(md(char.car)), 135, 474, {fs:18, bold:true, w:48, align:"center"})}
+  ${ab(String(char.car), 155, 496, {fs:9, bold:true, w:28, align:"center"})}
+  ${salvRow("car", 118, 150, 510)}
+  ${habsCar.map((h,i) => habRow(h, 118, 150, 521+i*12)).join("")}
 
-<!-- Header superior (imita el oficial) -->
-<div class="hdr">
-  <div class="hdr-top">
-    <div class="hdr-main">
-      <div class="pname">${esc(char.nombre||"Sin nombre")}</div>
-      <div class="hdr-field">
-        <div class="hf" style="flex:2"><span class="lb">Trasfondo</span><span class="vl">${esc(char.trasfondo||"—")}</span></div>
-        <div class="hf" style="flex:3"><span class="lb">Clase</span><span class="vl">${esc(claseStr)}</span></div>
-        <div class="hf"><span class="lb">Jugador</span><span class="vl">${esc(char.jugador||"—")}</span></div>
-      </div>
-      <div class="hdr-field">
-        <div class="hf" style="flex:2"><span class="lb">Especie</span><span class="vl">${esc(char.especie||"—")}</span></div>
-        <div class="hf" style="flex:3"><span class="lb">Subclase</span><span class="vl">${esc(char.progresion.map(p=>p.subclase).filter(Boolean).join(" / ")||"—")}</span></div>
-        <div class="hf"><span class="lb">PX</span><span class="vl">${char.xp}</span></div>
-      </div>
-    </div>
-    <div class="nivel-box">
-      <div class="nivel-num">${nT}</div>
-      <div class="nivel-lbl">Nivel</div>
-    </div>
-    <div class="hdr-stats">
-      <div class="hstat" style="min-width:18mm">
-        <span class="hl">Clase de Armadura</span>
-        <div class="hv">${char.ca || caDefectoExport}</div>
-      </div>
-      <div class="hstat" style="min-width:30mm">
-        <span class="hl">Puntos de Golpe</span>
-        <div class="hsub">
-          <span><span style="font-size:4pt;color:#7b0000">Temp.</span><strong>${char.pvTemp||0}</strong></span>
-          <span><span style="font-size:4pt;color:#7b0000">Actuales</span><strong>${char.pvActuales}</strong></span>
-          <span><span style="font-size:4pt;color:#7b0000">Máx.</span><strong>${char.pvMax}</strong></span>
-        </div>
-      </div>
-      <div class="hstat" style="min-width:20mm">
-        <span class="hl">Dados de Golpe</span>
-        <div style="font-size:7pt;font-weight:bold">${esc(dadosTxt)}</div>
-        <div style="font-size:4.5pt;color:#7b0000">${char.dadoGolpeUsado} gastados · ${nT} máx.</div>
-      </div>
-      <div class="hstat" style="min-width:22mm">
-        <span class="hl">Salvaciones contra Muerte</span>
-        <div style="font-size:4.5pt;margin-bottom:.3mm">
-          <span style="color:#2a7a2a">Éxitos</span>
-          <div class="dc-row" style="color:#2a7a2a">
-            ${[1,2,3].map(i=>`<div class="dc ${i<=char.muerteExito?"f":""}" style="color:#2a7a2a"></div>`).join("")}
-          </div>
-        </div>
-        <div style="font-size:4.5pt">
-          <span style="color:#7b0000">Fallos</span>
-          <div class="dc-row" style="color:#7b0000">
-            ${[1,2,3].map(i=>`<div class="dc ${i<=char.muerteFallo?"f":""}" style="color:#7b0000"></div>`).join("")}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- ATAQUES -->
+  ${atkOverlay}
+
+  <!-- RASGOS DE CLASE -->
+  ${rasgosClaseOverlay}
+
+  <!-- ATRIBUTOS ESPECIE -->
+  ${especieOverlay}
+
+  <!-- DOTES -->
+  ${dotesOverlay}
 </div>
 
-<div class="dnd-banner">Dungeons &amp; Dragons</div>
+<!-- ═══════════════════ PÁGINA 2 ═══════════════════ -->
+<div class="sheet-page">
+  <img class="bg" src="${baseURL}/sheet_p2.jpg" alt="">
 
-<div class="row" style="align-items:flex-start">
+  <!-- Habilidad conjuración / DC / Bonif. ataque -->
+  ${ab(esc({int:"Inteligencia",sab:"Sabiduría",car:"Carisma"}[attrConj]||attrConj), 70, 74, {fs:7.5, w:95, align:"center"})}
+  ${ab(String(dcConj), 196, 68, {fs:14, bold:true, w:48, align:"center"})}
+  ${ab(fm(bonConj), 274, 68, {fs:14, bold:true, w:48, align:"center"})}
 
-  <!-- ── Columna 1: Bonif + Inspiración + FUE / DES / CON + Competencias ── -->
-  <div class="col1">
-    <div class="badge-row">
-      <div class="badge">
-        <span class="bv">${fm(profV)}</span>
-        <span class="bl">Bonif. Competencia</span>
-      </div>
-    </div>
-    ${attrBlock("fue","Fuerza",["atletismo"])}
-    ${attrBlock("des","Destreza",["acrobacias","juego_manos","sigilo"])}
-    ${attrBlock("con","Constitución",[])}
-    <div class="badge" style="margin-bottom:1.5mm">
-      <span class="bv">${char.inspiracion?"★":"☆"}</span>
-      <span class="bl">Inspiración Heroica</span>
-    </div>
-    <div class="comp-box">
-      <div class="comp-tit">Entrenamiento y competencias con equipo</div>
-      <div class="comp-line"><strong>Armaduras: </strong>
-        ${["Ligeras","Medias","Pesadas","Escudos"].map(t=>`<span class="dia">◇</span> ${t}`).join(" ")}
-      </div>
-      <div class="comp-line"><strong>Armas: </strong>${esc(char.proficiencias||"")}</div>
-      <div class="comp-line" style="min-height:4mm"><strong>Herramientas: </strong></div>
-    </div>
-  </div>
+  <!-- ESPACIOS DE CONJURO (col izquierda pg2) -->
+  ${slotOverlay}
 
-  <!-- ── Columna 2: INT / SAB / CAR ── -->
-  <div class="col2">
-    ${attrBlock("int","Inteligencia",["conocimiento_arcano","historia","investigacion","naturaleza","religion"])}
-    ${attrBlock("sab","Sabiduría",["medicina","percepcion","perspicacia","supervivencia","trato_animales"])}
-    ${attrBlock("car","Carisma",["engano","interpretacion","intimidacion","persuasion"])}
-    <div class="sec" style="margin-top:1mm">
-      <div class="sec-t">Percepción Pasiva</div>
-      <div class="sec-b" style="text-align:center;font-size:14pt;font-weight:bold">${percPas}</div>
-    </div>
-    ${char.lenguas?`<div class="sec"><div class="sec-t">Idiomas</div><div class="sec-b" style="font-size:6.5pt">${esc(char.lenguas)}</div></div>`:""}
-  </div>
-
-  <!-- ── Columna 3: combate + ataques + rasgos + especie + dotes ── -->
-  <div class="col3">
-    <div class="top-badges">
-      <div class="tbadge"><span class="tv">${fm(md(char.des))}</span><span class="tl">Iniciativa</span></div>
-      <div class="tbadge"><span class="tv">${esc(char.velocidad||"—")}</span><span class="tl">Velocidad</span></div>
-      <div class="tbadge"><span class="tv">M</span><span class="tl">Tamaño</span></div>
-      <div class="tbadge"><span class="tv">${percPas}</span><span class="tl">Percepción Pasiva</span></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Armas y trucos de daño</div>
-      <div class="sec-b" style="padding:0">
-        <table class="atk">
-          <thead><tr><th>Nombre</th><th>Bonif. atq./CD</th><th>Daño y tipo</th><th>Notas</th><th>Maestría</th></tr></thead>
-          <tbody>${atkRows}</tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="sec rasgo-caja">
-      <div class="sec-t">Rasgos de clase</div>
-      <div class="sec-b" style="font-size:6.5pt;line-height:1.5">
-        ${rasgosClaseTexto || '<span style="color:#aaa;font-style:italic">—</span>'}
-        ${char.rasgosEspeciales ? `<div style="margin-top:1mm;border-top:.5pt solid #ccc;padding-top:1mm">${esc(char.rasgosEspeciales)}</div>` : ""}
-      </div>
-    </div>
-
-    <div class="esp-dotes">
-      <div>
-        <div class="sec-t" style="background:#333;color:#fff;font-size:5pt;text-transform:uppercase;letter-spacing:.15em;padding:.7mm 1.5mm;font-weight:bold">Atributos de especie</div>
-        <div style="padding:1mm 1.5mm;font-size:6.5pt;min-height:16mm">${esc(char.especie||"—")}</div>
-      </div>
-      <div>
-        <div class="sec-t" style="background:#333;color:#fff;font-size:5pt;text-transform:uppercase;letter-spacing:.15em;padding:.7mm 1.5mm;font-weight:bold">Dotes</div>
-        <div style="padding:1mm 1.5mm;font-size:6.5pt;min-height:16mm">
-          ${char.dotes.map(d=>`<div>◆ ${esc(d.nombre)}</div>`).join("") || "—"}
-        </div>
-      </div>
-    </div>
-  </div>
+  <!-- CONJUROS (col derecha pg2) -->
+  ${conjOverlay}
 </div>
 
-<!-- ═══════════════════════════════════════ PÁGINA 2 ═══════════════════════════════════════ -->
-<div class="pg"></div>
-
-<div class="row" style="align-items:flex-start">
-
-  <!-- ── Columna izquierda (ancha): magia ── -->
-  <div class="col-left">
-    <div class="sec">
-      <div class="sec-t">Aptitud mágica</div>
-      <div class="sec-b">
-        <div class="aptitud-row">
-          <div class="aptitud-item"><span class="apt-l">Atributo mágico</span><span class="apt-v">${esc(char.conjAttr||"—")}</span></div>
-          <div class="aptitud-item"><span class="apt-l">Modificador por aptitud mágica</span><span class="apt-v">${char.conjAttr ? fm(md(char[char.conjAttr?.toLowerCase?.()?.slice(0,3)||"int"])||0) : "—"}</span></div>
-          <div class="aptitud-item"><span class="apt-l">CD de salvación de conjuros</span><span class="apt-v">${esc(char.cdConjuro||"—")}</span></div>
-          <div class="aptitud-item"><span class="apt-l">Bonif. de ataque de conjuros</span><span class="apt-v">${esc(char.bonusAtaqueConjuro||"—")}</span></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Espacios de conjuro</div>
-      <div class="sec-b" style="padding:0">
-        <table class="slots">
-          <thead><tr><th>Nivel</th><th>Total</th><th>Espacios</th><th>Gastados</th></tr></thead>
-          <tbody>${slotRows}</tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Trucos y conjuros preparados &nbsp;<span style="font-size:4pt;letter-spacing:0;font-weight:normal">◆ Preparado · T = Truco · ◆C Concentración · ◆R Ritual · ◆M Material</span></div>
-      <div class="sec-b" style="padding:0">
-        <table class="conj">
-          <thead><tr><th class="cn">Niv.</th><th class="cname">Nombre</th><th class="ctime">Tiempo lanzam.</th><th class="calc">Alcance</th><th class="ccrm">C/R/M</th><th class="cnotes">Notas</th></tr></thead>
-          <tbody>${conjFilas}</tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- ── Columna derecha: aspecto + historia + equipo + monedas ── -->
-  <div class="col-right">
-    <div class="aspecto">
-      <div class="sec-t">Aspecto</div>
-      <div style="padding:1mm;min-height:30mm">
-        ${(char.edad||char.altura||char.peso||char.ojos||char.cabello||char.piel) ? `
-        <div style="font-size:6pt;line-height:1.6">
-          ${char.edad?`<div><strong>Edad:</strong> ${esc(char.edad)}</div>`:""}
-          ${char.altura?`<div><strong>Altura:</strong> ${esc(char.altura)}</div>`:""}
-          ${char.peso?`<div><strong>Peso:</strong> ${esc(char.peso)}</div>`:""}
-          ${char.ojos?`<div><strong>Ojos:</strong> ${esc(char.ojos)}</div>`:""}
-          ${char.cabello?`<div><strong>Cabello:</strong> ${esc(char.cabello)}</div>`:""}
-          ${char.piel?`<div><strong>Piel:</strong> ${esc(char.piel)}</div>`:""}
-        </div>` : ""}
-        ${char.apariencia?`<div style="font-size:6.5pt;margin-top:1mm;white-space:pre-wrap">${esc(char.apariencia)}</div>`:""}
-      </div>
-    </div>
-
-    <div class="hist-sec">
-      <div class="hist-t">Historia y Personalidad</div>
-      ${char.rasgoPersonalidad?`<div style="font-size:4.5pt;color:#7b0000;margin-bottom:.2mm">Rasgo de personalidad</div><div class="hist-v">${esc(char.rasgoPersonalidad)}</div>`:""}
-      ${char.ideal?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Ideal</div><div class="hist-v">${esc(char.ideal)}</div>`:""}
-      ${char.vinculo?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Vínculo</div><div class="hist-v">${esc(char.vinculo)}</div>`:""}
-      ${char.defecto?`<div style="font-size:4.5pt;color:#7b0000;margin-top:.5mm;margin-bottom:.2mm">Defecto</div><div class="hist-v">${esc(char.defecto)}</div>`:""}
-    </div>
-
-    <div class="hist-sec"><div class="hist-t">Alineamiento</div><div class="hist-v">${esc(char.alineamiento||"—")}</div></div>
-
-    ${char.historia?`<div class="hist-sec"><div class="hist-t">Historia personal</div><div class="hist-v">${esc(char.historia)}</div></div>`:""}
-
-    <div class="sec">
-      <div class="sec-t">Equipo</div>
-      <div class="sec-b" style="font-size:6.5pt;white-space:pre-wrap;min-height:18mm">${esc(char.equipo||"")}</div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Sintonización con objetos mágicos</div>
-      <div class="sec-b"><div style="font-size:7pt">◇<br>◇<br>◇</div></div>
-    </div>
-
-    <div class="sec">
-      <div class="sec-t">Monedas</div>
-      <div class="sec-b">
-        <div class="coins">
-          ${Object.entries(char.monedas).map(([k,v])=>
-            `<div class="coin"><div class="coinv">${v}</div><div class="coink">${k}</div></div>`
-          ).join("")}
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-${hayPg3 ? `<!-- ═══════════════════════════════════════ PÁGINA 3: TEXTOS ═══════════════════════════════════════ -->
-<div class="pg"></div>
+<!-- ═══════════════════ PÁGINA 3 (si hay contenido) ═══════════════════ -->
+${hayPg3 ? `<div class="txt-page">
 
 ${rasgosTextoLargo ? `<div class="txt-h1">Rasgos de Clase</div>${rasgosTextoLargo}` : ""}
 
 ${dotesTxt ? `<div class="txt-h1" style="margin-top:3mm">Dotes</div>${dotesTxt}` : ""}
 
-${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conjurosTxt}` : ""}` : ""}
+${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conjurosTxt}` : ""}
+</div>` : ""}
 
 </body></html>`;
 
