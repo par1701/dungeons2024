@@ -4429,11 +4429,18 @@ export default function DnDCreator() {
     // ── Helpers de posicionamiento overlay ──────────────────────────────────────
     // "ab" = elemento position:absolute con coords calibradas al container 603×774
     const ab = (txt, l, t, opts={}) => {
-      const { w, fs=8, bold=false, color="#111", align="left", lh="1" } = opts;
+      const { w, bold=false, color="#111", align="left", lh="1", fit=false } = opts;
+      let { fs=8 } = opts;
+      if (fit && w) { const n = String(txt).replace(/<[^>]*>/g,"").replace(/&[a-z#0-9]+;/gi,"x").length; if (n*fs*0.5 > w) fs = Math.max(4.5, +(w/(n*0.5)).toFixed(2)); }
       const fw = bold ? "bold" : "normal";
       const ta = align === "center" ? "center" : align === "right" ? "right" : "left";
       const wPx = w ? `width:${w}px;` : "";
       return `<div style="position:absolute;left:${l}px;top:${t}px;${wPx}font-size:${fs}px;font-weight:${fw};color:${color};line-height:${lh};text-align:${ta};white-space:nowrap">${txt}</div>`;
+    };
+    // "abC" = texto centrado en el punto (cx, cy) del contenedor 603×774
+    const abC = (txt, cx, cy, opts={}) => {
+      const { fs=8, bold=false, color="#111" } = opts;
+      return `<div style="position:absolute;left:${cx}px;top:${cy}px;transform:translate(-50%,-50%);font-size:${fs}px;font-weight:${bold?"bold":"normal"};color:${color};line-height:1;white-space:nowrap">${txt}</div>`;
     };
     const dot = cond => cond ? "●" : "○";
     const dotE = cond => cond ? "◆" : "○";   // ◆ = maestría
@@ -4441,16 +4448,13 @@ export default function DnDCreator() {
 
     // Filas de habilidades (punto + valor) en el overlay
     // x_dot = posición del símbolo, x_val = alineación derecha del número, y = top
-    const habRow = (h, x_dot, x_val, y_top) => {
-      const v = hv(h);
-      return ab(habDot(h), x_dot, y_top, {fs:7}) +
-             ab(fm(v), x_val-14, y_top, {w:14, fs:7.5, align:"right"});
+    // x_dot = centro del círculo impreso, x_val = centro de la raya, cy = centro de la fila
+    const habRow = (h, x_dot, x_val, cy) => {
+      const d = habDot(h);
+      return (d !== "○" ? abC(d, x_dot, cy, {fs:7.5}) : "") + abC(fm(hv(h)), x_val, cy, {fs:7.5});
     };
-    const salvRow = (attr, x_dot, x_val, y_top) => {
-      const c = char.salv[attr];
-      return ab(dot(c), x_dot, y_top, {fs:7}) +
-             ab(fm(sv(attr)), x_val-14, y_top, {w:14, fs:7.5, align:"right"});
-    };
+    const salvRow = (attr, x_dot, x_val, cy) =>
+      (char.salv[attr] ? abC("●", x_dot, cy, {fs:7.5}) : "") + abC(fm(sv(attr)), x_val, cy, {fs:7.5});
 
     // ── Rasgos de clase (texto corto para col-3 pág 1) ──────────────────────────
     const rasgosClaseLineas = char.progresion.filter(p=>p.clase).flatMap(p => {
@@ -4517,91 +4521,79 @@ export default function DnDCreator() {
     const insStr = char.inspiracion ? "★" : "☆";
 
     // ── Ataques overlay ──────────────────────────────────────────────────────────
-    const atkOverlay = char.ataques.slice(0,10).map(x => vistaAtaque(char, x)).map((a,i) => {
-      const y = 180 + i*15;
-      return ab(esc(a.nombre||""), 226, y, {fs:7, w:120}) +
-             ab(esc(a.bono||""), 350, y, {fs:7, w:52, align:"right"}) +
-             ab(esc(a.dano||""), 408, y, {fs:7, w:60}) +
-             ab(esc((a.tipo||"")+(a.maestria?` · ${a.maestria}`:"")), 470, y, {fs:6.5, w:128});
+    const atkOverlay = char.ataques.slice(0,6).map(x => vistaAtaque(char, x)).map((a,i) => {
+      const y = [206,226,245,265,284,303][i];
+      return ab(esc(a.nombre||""), 230, y-4, {fs:7, w:102, fit:true}) +
+             abC(esc(a.bono||""), 358, y, {fs:7}) +
+             ab(esc(a.dano||""), 385, y-4, {fs:7, w:72, fit:true}) +
+             ab(esc((a.tipo||"")+(a.maestria?` · ${a.maestria}`:"")), 463, y-4, {fs:6.5, w:124, fit:true});
     }).join("");
 
     // Rasgos de clase (multilínea dentro del área)
     const rasgosClaseOverlay = (() => {
-      let html = ""; let y = 365;
-      rasgosClaseLineas.forEach(l => {
-        if (y > 555) return;
-        html += ab("• "+esc(l), 226, y, {fs:6.5, w:375});
-        y += 10;
-      });
-      return html;
+      const ls = rasgosClaseLineas.filter(l => !/^Tabla\b/.test(l));
+      const porCol = 23, cab = ls.length > porCol*2 ? ls.slice(0, porCol*2-1).concat(["…"]) : ls;
+      return cab.map((l,i) => ab((l==="…"?"":"• ")+esc(l), i<porCol?231:411, 354 + (i%porCol)*8.4, {fs:6.5, w:174, fit:true})).join("");
     })();
 
     // Rasgos de especie (texto libre, partido por saltos de línea)
     const especieOverlay = (() => {
-      let html = ""; let y = 592;
+      let html = ""; let y = 598;
       const lineas = esc(char.rasgosEspeciales||"").split(/\n/).filter(Boolean);
       lineas.forEach(l => {
-        if (y > 770) return;
-        html += ab(l, 228, y, {fs:6.5, w:172});
-        y += 10;
+        if (y > 752) return;
+        html += ab(l, 231, y, {fs:6.5, w:163, fit:true});
+        y += 9;
       });
       return html;
     })();
 
     // Dotes (multilínea)
     const dotesOverlay = (() => {
-      let html = ""; let y = 592;
+      let html = ""; let y = 598;
       char.dotes.forEach(d => {
-        if (y > 770) return;
-        html += ab("◆ "+(d.nombre||d), 408, y, {fs:7, w:190});
-        y += 12;
-      });
-      return html;
-    })();
-
-    // Habilidades col1 (FUE / DES / CON)
-    const habsFue  = HABS.filter(h=>h.attr==="fue");
-    const habsDes  = HABS.filter(h=>h.attr==="des");
-    const habsInt  = HABS.filter(h=>h.attr==="int");
-    const habsSab  = HABS.filter(h=>h.attr==="sab");
-    const habsCar  = HABS.filter(h=>h.attr==="car");
-
-    // Salvaciones pg2 (espacios de conjuro y conjuros)
-    const slotOverlay = [1,2,3,4,5,6,7,8,9].map(n => {
-      const r = char.ranuras[n]; if (!r?.max) return "";
-      const y = 155 + (n-1)*18;
-      const gems = Array.from({length:r.max},(_, i) =>
-        `<span style="color:${i<r.usadas?"#111":"#888"}">${i<r.usadas?"◆":"◇"}</span>`).join(" ");
-      return ab(`${r.max}`, 310, y, {fs:9, bold:true, w:20, align:"center"}) +
-             `<div style="position:absolute;left:340px;top:${y}px;font-size:10px">${gems}</div>` +
-             ab(`${r.usadas}`, 540, y, {fs:9, w:28, align:"center"});
-    }).join("");
-
-    // Conjuros tabla pg2
-    const conjOverlay = (() => {
-      let html = ""; let y = 350;
-      (char.conjuros||[]).forEach(c => {
-        if (y > 740) return;
-        const datos = CONJUROS_DB.find(x=>x.nombre===c.nombre)||{};
-        const conc = (datos.dur||"").includes("Conc")?"◆":"◇";
-        const ritu = datos.ritual?"◆":"◇";
-        const mate = (datos.c||"").includes("M")?"◆":"◇";
-        html += ab(c.v===0?"T":String(c.v), 10, y, {fs:7, w:16, align:"center"}) +
-                ab((c.preparado?"◆ ":"○ ")+esc(c.nombre), 28, y, {fs:7, w:200}) +
-                ab(esc(datos.t||""), 230, y, {fs:6.5, w:80}) +
-                ab(esc(datos.alc||""), 312, y, {fs:6.5, w:80}) +
-                ab(`${conc}C ${ritu}R ${mate}M`, 420, y, {fs:6.5, w:80}) +
-                ab(esc(datos.esc||""), 500, y, {fs:6.5, w:100});
+        if (y > 750) return;
+        html += ab("◆ "+esc(d.nombre||d), 412, y, {fs:7, w:175, fit:true});
         y += 11;
       });
       return html;
     })();
 
+    // Habilidades col1 (FUE / DES / CON)
+    const ordenHoja = ids => ids.map(id => HABS.find(h=>h.id===id));
+    const habsFue  = ordenHoja(["atletismo"]);
+    const habsDes  = ordenHoja(["acrobacia","juego_manos","sigilo"]);
+    const habsInt  = ordenHoja(["arcanos","historia","investigacion","naturaleza","religion"]);
+    const habsSab  = ordenHoja(["medicina","percepcion","perspicacia","supervivencia","trato_animales"]);
+    const habsCar  = ordenHoja(["engano","actuacion","intimidacion","persuasion"]);
+
+    // Salvaciones pg2 (espacios de conjuro y conjuros)
+    const slotOverlay = [1,2,3,4,5,6,7,8,9].map(n => {
+      const r = char.ranuras[n]; if (!r?.max) return "";
+      const col = Math.floor((n-1)/3), y = [90,103.5,117][(n-1)%3];
+      const gemas = [[207.5,217.5,226.5,235.5],[292.5,302.5,312.5],[371.5,380.5]][col];
+      return abC(`${r.max}`, [188,276,356][col], y, {fs:8, bold:true}) +
+             gemas.slice(0, r.usadas||0).map(x => abC("◆", x, y+0.5, {fs:9})).join("");
+    }).join("");
+
+    // Conjuros tabla pg2
+    const conjOverlay = (char.conjuros||[]).slice(0,30).map((c,i) => {
+      const y = 185 + i*19.31;
+      const datos = CONJUROS_DB.find(x=>x.nombre===c.nombre)||{};
+      const v = c.v ?? datos.v;
+      const marcas = [(datos.dur||"").includes("Conc"), !!datos.ritual, (datos.c||"").includes("M")]
+        .map((m,k) => m ? abC("◆", [245.5,266.5,286.5][k], y+0.5, {fs:9}) : "").join("");
+      return abC(v===0?"T":String(v??""), 28, y, {fs:7.5}) +
+             ab((c.preparado?"◆ ":"")+esc(c.nombre), 44, y-4, {fs:7, w:106, fit:true}) +
+             ab(esc(datos.t||""), 156, y-3.5, {fs:6.5, w:34, fit:true}) +
+             ab(esc(datos.alc||""), 195, y-3.5, {fs:6.5, w:33, fit:true}) + marcas +
+             ab(esc(datos.esc||""), 306, y-3.5, {fs:6.5, w:84, fit:true});
+    }).join("");
+
     // Diamantes de salvaciones muerte
     const salvMuerteOverlay = (() => {
       let o = "";
-      for (let i=0;i<3;i++) o += ab(i < mExitos ? "◆" : "◇", 562+i*10, 36, {fs:8});
-      for (let i=0;i<3;i++) o += ab(i < mFallos ? "◆" : "◇", 562+i*10, 60, {fs:8});
+      [545.5,556.5,567.5].forEach((x,i) => { if (i < mExitos) o += abC("◆", x, 44.5, {fs:9}); if (i < mFallos) o += abC("◆", x, 66, {fs:9}); });
       return o;
     })();
 
@@ -4651,68 +4643,60 @@ export default function DnDCreator() {
 <div class="sheet-page">
   <img class="bg" src="${baseURL}/sheet_p1.jpg" alt="">
 
-  <!-- HEADER: nombre, trasfondo, clase/nivel, especie/subclase -->
-  ${ab(esc(char.nombre||""), 10, 25, {fs:9, bold:true, w:238})}
-  ${ab(esc(char.trasfondo||""), 10, 56, {fs:8, w:128})}
-  ${ab(esc(claseResumen), 145, 56, {fs:7.5, w:112})}
-  ${ab(String(nT2), 252, 36, {fs:16, bold:true, w:46, align:"center"})}
-  ${ab(esc(char.px||"0"), 252, 72, {fs:7.5, w:46, align:"center"})}
-  ${ab(esc(char.especie||""), 10, 72, {fs:8, w:128})}
-  ${ab(char.progresion.filter(p=>p.subclase).map(p=>p.subclase).join(" / ") || "", 145, 72, {fs:7, w:112})}
+  <!-- CABECERA: nombre, trasfondo, clase, especie, subclase, nivel, PX -->
+  ${ab(esc(char.nombre||""), 26, 19, {fs:10, bold:true, w:220, fit:true})}
+  ${ab(esc(char.trasfondo||""), 26, 42, {fs:8, w:116, fit:true})}
+  ${ab(esc(char.progresion.filter(p=>p.clase).map(p=>`${p.clase} ${p.niveles}`).join(" / ")), 150, 42, {fs:8, w:98, fit:true})}
+  ${abC(String(nT2), 277, 33, {fs:16, bold:true})}
+  ${abC(esc(char.px||"0"), 277, 60, {fs:7.5})}
+  ${ab(esc(char.especie||""), 26, 64, {fs:8, w:116, fit:true})}
+  ${ab(esc(char.progresion.filter(p=>p.subclase).map(p=>p.subclase).join(" / ")), 150, 64, {fs:8, w:98, fit:true})}
 
-  <!-- CA, PG, Dados, Muerte -->
-  ${ab(String(caEfectiva), 332, 44, {fs:16, bold:true, w:68, align:"center"})}
-  ${ab(String(char.pvTemp||0), 405, 59, {fs:11, bold:true, w:42, align:"center"})}
-  ${ab(String(char.pvActuales ?? (char.pvMax||"?")), 405, 76, {fs:11, bold:true, w:42, align:"center"})}
-  ${ab(String(char.pvMax||"?"), 452, 76, {fs:11, bold:true, w:42, align:"center"})}
-  ${ab(dadosTxt, 500, 55, {fs:7.5, w:52, align:"center"})}
-  ${ab(dadosGastadosTxt, 500, 71, {fs:7, w:52, align:"center"})}
+  <!-- CA, PG, dados de golpe, salvaciones contra muerte -->
+  ${abC(String(caEfectiva), 338, 47, {fs:18, bold:true})}
+  ${abC(String(char.pvTemp||0), 459, 41, {fs:11, bold:true})}
+  ${abC(String(char.pvActuales ?? (char.pvMax||"?")), 403, 62, {fs:12, bold:true})}
+  ${abC(String(char.pvMax||"?"), 460, 62, {fs:12, bold:true})}
+  ${abC(String(char.dadoGolpeUsado||0), 511, 41, {fs:9})}
+  ${ab(dadosGolpePool(char.progresion).map(p=>`${p.cantidad}${p.dado}`).join(" + ") || "—", 491, 58, {fs:8, w:40, fit:true, align:"center"})}
   ${salvMuerteOverlay}
 
-  <!-- POST-BANNER: bonif, iniciativa, velocidad, tamaño, perc.pasiva -->
-  ${ab(profStr, 28, 124, {fs:16, bold:true, w:48, align:"center"})}
-  ${ab(fm(md(char.des)), 218, 124, {fs:16, bold:true, w:58, align:"center"})}
-  ${ab(velStr, 296, 124, {fs:11, bold:true, w:58, align:"center"})}
-  ${ab(tamStr, 372, 124, {fs:11, bold:true, w:58, align:"center"})}
-  ${ab(String(percPas), 462, 124, {fs:14, bold:true, w:60, align:"center"})}
+  <!-- BONIFICADOR, INICIATIVA, VELOCIDAD, TAMAÑO, PERCEPCIÓN PASIVA -->
+  ${abC(profStr, 56, 148, {fs:18, bold:true})}
+  ${abC(fm(md(char.des)), 262, 140, {fs:16, bold:true})}
+  ${abC(velStr, 357, 140, {fs:11, bold:true})}
+  ${abC(tamStr, 451, 140, {fs:12, bold:true})}
+  ${abC(String(percPas), 547, 140, {fs:14, bold:true})}
 
-  <!-- FUERZA (col1) -->
-  ${ab(fm(md(char.fue)), 35, 211, {fs:18, bold:true, w:46, align:"center"})}
-  ${ab(String(char.fue), 55, 237, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("fue", 18, 50, 251)}
-  ${habsFue.map((h,i) => habRow(h, 18, 50, 263+i*13)).join("")}
+  <!-- FUERZA / DESTREZA / CONSTITUCIÓN (col. 1) -->
+  ${abC(fm(md(char.fue)), 43, 222, {fs:18, bold:true})}
+  ${abC(String(char.fue), 76, 223, {fs:10, bold:true})}
+  ${salvRow("fue", 21, 35.5, 266)}
+  ${habsFue.map((h,i) => habRow(h, 21, 35.5, [285][i])).join("")}
+  ${abC(fm(md(char.des)), 43, 337, {fs:18, bold:true})}
+  ${abC(String(char.des), 76, 338, {fs:10, bold:true})}
+  ${salvRow("des", 21, 35.5, 383)}
+  ${habsDes.map((h,i) => habRow(h, 21, 35.5, [402.5,417,431][i])).join("")}
+  ${abC(fm(md(char.con)), 43, 487, {fs:18, bold:true})}
+  ${abC(String(char.con), 76, 488, {fs:10, bold:true})}
+  ${salvRow("con", 21, 35.5, 528.5)}
 
-  <!-- DESTREZA (col1) -->
-  ${ab(fm(md(char.des)), 35, 316, {fs:18, bold:true, w:46, align:"center"})}
-  ${ab(String(char.des), 55, 338, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("des", 18, 50, 353)}
-  ${habsDes.map((h,i) => habRow(h, 18, 50, 365+i*13)).join("")}
+  <!-- INSPIRACIÓN HEROICA -->
+  ${char.inspiracion ? abC("★", 57, 592, {fs:13}) : ""}
 
-  <!-- CONSTITUCIÓN (col1) -->
-  ${ab(fm(md(char.con)), 35, 475, {fs:18, bold:true, w:46, align:"center"})}
-  ${ab(String(char.con), 55, 497, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("con", 18, 50, 512)}
-
-  <!-- INSPIRACIÓN -->
-  ${ab(char.inspiracion ? "★" : "☆", 42, 556, {fs:14, bold:true, w:30, align:"center"})}
-
-  <!-- INTELIGENCIA (col2) -->
-  ${ab(fm(md(char.int)), 135, 150, {fs:18, bold:true, w:48, align:"center"})}
-  ${ab(String(char.int), 155, 173, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("int", 118, 150, 189)}
-  ${habsInt.map((h,i) => habRow(h, 118, 150, 200+i*12)).join("")}
-
-  <!-- SABIDURÍA (col2) -->
-  ${ab(fm(md(char.sab)), 135, 318, {fs:18, bold:true, w:48, align:"center"})}
-  ${ab(String(char.sab), 155, 338, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("sab", 118, 150, 352)}
-  ${habsSab.map((h,i) => habRow(h, 118, 150, 363+i*13)).join("")}
-
-  <!-- CARISMA (col2) -->
-  ${ab(fm(md(char.car)), 135, 474, {fs:18, bold:true, w:48, align:"center"})}
-  ${ab(String(char.car), 155, 496, {fs:9, bold:true, w:28, align:"center"})}
-  ${salvRow("car", 118, 150, 510)}
-  ${habsCar.map((h,i) => habRow(h, 118, 150, 521+i*12)).join("")}
+  <!-- INTELIGENCIA / SABIDURÍA / CARISMA (col. 2) -->
+  ${abC(fm(md(char.int)), 143, 143, {fs:18, bold:true})}
+  ${abC(String(char.int), 184, 147, {fs:10, bold:true})}
+  ${salvRow("int", 128, 141.5, 188)}
+  ${habsInt.map((h,i) => habRow(h, 128, 141.5, [207.5,222,235.5,249.5,263.5][i])).join("")}
+  ${abC(fm(md(char.sab)), 143, 319, {fs:18, bold:true})}
+  ${abC(String(char.sab), 184, 323, {fs:10, bold:true})}
+  ${salvRow("sab", 128, 141.5, 362.5)}
+  ${habsSab.map((h,i) => habRow(h, 128, 141.5, [382,396,409.5,423.5,437.5][i])).join("")}
+  ${abC(fm(md(char.car)), 143, 492, {fs:18, bold:true})}
+  ${abC(String(char.car), 184, 496, {fs:10, bold:true})}
+  ${salvRow("car", 128, 141.5, 536)}
+  ${habsCar.map((h,i) => habRow(h, 128, 141.5, [555,569,583.5,597.5][i])).join("")}
 
   <!-- ATAQUES -->
   ${atkOverlay}
@@ -4731,10 +4715,11 @@ export default function DnDCreator() {
 <div class="sheet-page">
   <img class="bg" src="${baseURL}/sheet_p2.jpg" alt="">
 
-  <!-- Habilidad conjuración / DC / Bonif. ataque -->
-  ${ab(esc({int:"Inteligencia",sab:"Sabiduría",car:"Carisma"}[attrConj]||attrConj), 70, 74, {fs:7.5, w:95, align:"center"})}
-  ${ab(String(dcConj), 196, 68, {fs:14, bold:true, w:48, align:"center"})}
-  ${ab(fm(bonConj), 274, 68, {fs:14, bold:true, w:48, align:"center"})}
+  <!-- Aptitud mágica, modificador, CD y bonificador de ataque -->
+  ${ab(esc({int:"Inteligencia",sab:"Sabiduría",car:"Carisma"}[attrConj]||attrConj), 26, 24, {fs:8, w:105, fit:true})}
+  ${abC(fm(md(char[attrConj])), 30, 59, {fs:13, bold:true})}
+  ${abC(String(dcConj), 30, 86, {fs:13, bold:true})}
+  ${abC(fm(bonConj), 30, 114, {fs:13, bold:true})}
 
   <!-- ESPACIOS DE CONJURO (col izquierda pg2) -->
   ${slotOverlay}
