@@ -917,6 +917,80 @@ const recalcCaracteristicas = c => {
   for (const a of ATTRS) next[a] = (base[a] || 0) + (tras[a] || 0) + (dotes[a] || 0) + (Number(otros[a]) || 0);
   return next;
 };
+// ─── Ataques: bonificador y daño (PHB 2024, cap. 1 «Combate» y cap. 6 «Armas») ─
+// Ataque con arma: d20 + modificador (Fuerza cuerpo a cuerpo, Destreza a distancia; «sutil»: el mayor)
+// + bonificador por competencia si eres competente. Daño: dado del arma + el mismo modificador.
+const ATAQUE_SIN_ARMAS = { nombre: "Ataque sin armas", cat: "simple", tipo: "melee", dano: "1 contundente", props: "—", maestria: "—" };
+const tieneDote = (c, n) => (c.dotes || []).some(d => d.nombre === n);
+const nivelEn = (c, clase) => (c.progresion || []).filter(p => p.clase === clase).reduce((t, p) => t + (p.niveles || 0), 0);
+// Competencia con armas: todas las clases dan armas sencillas; marciales: Bárbaro, Explorador, Guerrero
+// y Paladín (también al hacerse multiclase), Clérigo Protector y Druida Guardián (marcar a mano),
+// dote Entrenamiento con armas marciales; Monje inicial: marciales ligeras; Pícaro inicial: marciales sutiles o ligeras.
+const competenteConArma = (c, w) => {
+  if (w.nombre === ATAQUE_SIN_ARMAS.nombre || w.cat === "simple") return true;
+  const clases = (c.progresion || []).filter(p => p.clase).map(p => p.clase);
+  if (clases.some(x => ["Bárbaro", "Explorador", "Guerrero", "Paladín"].includes(x))) return true;
+  if (tieneDote(c, "Entrenamiento con Armas Marciales")) return true;
+  const p = (w.props || "").toLowerCase(), inicial = clases[0];
+  if (inicial === "Monje" && /liger/.test(p) && w.tipo === "melee") return true;
+  if (inicial === "Pícaro" && /liger|sutil/.test(p)) return true;
+  return false;
+};
+const dadoMedia = d => { const m = /^(\d+)d(\d+)$/.exec(d || ""); return m ? m[1] * (Number(m[2]) + 1) / 2 : Number(d) || 0; };
+const fmtDano = (dado, mod, tipo) => /^\d+$/.test(dado)
+  ? `${Math.max(1, Number(dado) + mod)} ${tipo}`.trim()                       // daño fijo (ataque sin armas: 1 + mod. Fue)
+  : `${dado}${mod ? (mod > 0 ? `+${mod}` : `${mod}`) : ""} ${tipo}`.trim();
+const calcAtaque = (c, a) => {
+  const prof = calcProf(nivelTotal(c.progresion));
+  const notas = [];
+  if (a.tipoAtk === "conjuro") {
+    const attr = ATTRS.find(k => ATTR_NOMBRE[k] === c.conjAttr || k === c.conjAttr) || "";
+    const mod = attr ? calcMod(c[attr]) : 0;
+    const bono = mod + prof + (Number(a.extraAtk) || 0);
+    return { bono: fmtBono(bono), dano: a.dano || "", notas: attr ? [`${ATTR_CORTO[attr]} ${fmtBono(mod)} + competencia ${fmtBono(prof)}`] : ["Elige la característica de lanzamiento en «Conjuros»"] };
+  }
+  const w = a.arma === ATAQUE_SIN_ARMAS.nombre ? ATAQUE_SIN_ARMAS : ARMAS_DB.find(x => x.nombre === a.arma);
+  if (!w) return { bono: a.bono || "", dano: a.dano || "", notas: [] };
+  const props = (w.props || "").toLowerCase();
+  const sutil = /sutil/.test(props), distancia = w.tipo === "ranged", lanzada = !!a.lanzada && /arrojadiz/.test(props);
+  const fue = calcMod(c.fue), des = calcMod(c.des);
+  // Monje: armas de monje (sencillas cuerpo a cuerpo y marciales cuerpo a cuerpo ligeras) y ataques sin armas
+  const nvMonje = nivelEn(c, "Monje");
+  const armaMonje = nvMonje > 0 && !distancia && (w === ATAQUE_SIN_ARMAS || w.cat === "simple" || /liger/.test(props));
+  let attr = a.caract && a.caract !== "auto" ? a.caract : distancia ? "des" : (sutil || armaMonje) ? (des > fue ? "des" : "fue") : "fue";
+  const mod = calcMod(c[attr]);
+  const comp = a.comp === "si" ? true : a.comp === "no" ? false : competenteConArma(c, w);
+  const magia = Number(a.magico) || 0;
+  let bono = mod + (comp ? prof : 0) + magia + (Number(a.extraAtk) || 0);
+  if (distancia && tieneDote(c, "Estilo: Tiro con Arco")) { bono += 2; notas.push("Tiro con arco +2"); }
+  // Dado de daño
+  let [dado, ...tipoD] = (w.dano || "").split(" ");
+  const versatil = /versátil \((\d+d\d+)\)/.exec(props);
+  if (versatil && a.dosManos) dado = versatil[1];
+  if (w === ATAQUE_SIN_ARMAS && tieneDote(c, "Estilo: Combate sin Armas")) { dado = a.dosManos ? "1d8" : "1d6"; notas.push("Combate sin armas"); }
+  if (armaMonje) {
+    const da = nvMonje >= 17 ? "1d12" : nvMonje >= 11 ? "1d10" : nvMonje >= 5 ? "1d8" : "1d6";
+    if (dadoMedia(da) > dadoMedia(dado)) { dado = da; notas.push("Artes marciales"); }
+  }
+  let dmod = mod + magia + (Number(a.extraDano) || 0);
+  if (!distancia && !lanzada && !/a dos manos/.test(props) && !a.dosManos && w !== ATAQUE_SIN_ARMAS && tieneDote(c, "Estilo: Duelo")) { dmod += 2; notas.push("Duelo +2"); }
+  if (lanzada && tieneDote(c, "Estilo: Combate con Armas Arrojadizas")) { dmod += 2; notas.push("Armas arrojadizas +2"); }
+  if (c.enFuria && attr === "fue" && nivelEn(c, "Bárbaro") > 0) {
+    const nb = nivelEn(c, "Bárbaro"), f = nb >= 16 ? 4 : nb >= 9 ? 3 : 2;
+    dmod += f; notas.push(`Furia +${f}`);
+  }
+  if (!comp) notas.push("Sin competencia");
+  notas.unshift(`${ATTR_CORTO[attr]} ${fmtBono(mod)}${comp ? ` + competencia ${fmtBono(prof)}` : ""}${magia ? ` + mágica ${fmtBono(magia)}` : ""}`);
+  return { bono: fmtBono(bono), dano: fmtDano(dado, dmod, tipoD.join(" ")), notas };
+};
+// Lo que se muestra/exporta de un ataque (los manuales se usan tal cual)
+const vistaAtaque = (c, a) => {
+  if (!a || !a.tipoAtk || a.tipoAtk === "manual") return a;
+  const r = calcAtaque(c, a);
+  const w = ARMAS_DB.find(x => x.nombre === a.arma);
+  return { ...a, nombre: a.nombre || a.arma || "", bono: r.bono, dano: r.dano, maestria: a.maestria && a.maestria !== "—" ? a.maestria : (w?.maestria || a.maestria) };
+};
+
 // ─── Dotes: cuántas y de qué categoría según las reglas de 2024 ──────────────
 // Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
 // esa dote u otra para la que cumplas los requisitos. Don épico (nivel 19): un don épico u otra dote.
@@ -2921,9 +2995,10 @@ function TabCombate({ char, u }) {
   })();
   const caDisplay = char.ca !== "" ? char.ca : caDefecto;
 
-  const addAtaque = () => u("ataques", [
+  const addAtaque = (tipoAtk = "manual") => u("ataques", [
     ...char.ataques,
-    { nombre: "", bono: "", dano: "", tipo: "", maestria: "—" },
+    { nombre: "", bono: "", dano: "", tipo: "", maestria: "—", tipoAtk,
+      ...(tipoAtk === "arma" ? { arma: (char.armas || [])[0]?.nombre || "", magico: (char.armas || [])[0]?.bonus || 0 } : {}) },
   ]);
   const delAtaque = i => u("ataques", char.ataques.filter((_, idx) => idx !== i));
   const updAtaque = (i, k, v) =>
@@ -3054,44 +3129,85 @@ function TabCombate({ char, u }) {
       {/* Ataques */}
       <Card>
         <SecTitle>Ataques y Acciones de Combate</SecTitle>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-            <thead>
-              <tr style={{ borderBottom: `1px solid ${P.border}` }}>
-                {["Nombre", "Bonificador de ataque", "Daño / Tipo", "Maestría (2024)", ""].map((h, i) => (
-                  <th key={i} style={{ textAlign: "left", padding: "4px 6px",
-                    color: P.textDim, fontFamily: "Cinzel, serif", fontSize: 10,
-                    textTransform: "uppercase" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {char.ataques.map((a, i) => (
-                <tr key={i} style={{ borderBottom: `1px solid ${P.borderDim}` }}>
-                  {["nombre", "bono", "dano"].map(k => (
-                    <td key={k} style={{ padding: "3px 4px" }}>
-                      <input value={a[k]} onChange={e => updAtaque(i, k, e.target.value)}
-                        style={{ ...baseInput, padding: "3px 6px", fontSize: 12 }} />
-                    </td>
-                  ))}
-                  <td style={{ padding: "3px 4px" }}>
-                    <select value={a.maestria} onChange={e => updAtaque(i, "maestria", e.target.value)}
-                      style={{ ...baseInput, padding: "3px 6px", fontSize: 12 }}>
-                      {MAESTRIAS.map(m => <option key={m} value={m}>{m}</option>)}
+        {nivelEn(char, "Bárbaro") > 0 && (
+          <label style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center", marginBottom: 8, cursor: "pointer" }}>
+            <input type="checkbox" checked={!!char.enFuria} onChange={e => u("enFuria", e.target.checked)} />
+            Enfurecido (suma el daño por furia a los ataques con Fuerza)
+          </label>
+        )}
+        <div style={{ display: "grid", gap: 8 }}>
+          {char.ataques.map((a, i) => {
+            const auto = a.tipoAtk && a.tipoAtk !== "manual";
+            const r = auto ? calcAtaque(char, a) : null;
+            const w = ARMAS_DB.find(x => x.nombre === a.arma);
+            const props = (w?.props || "").toLowerCase();
+            const sel = { ...baseInput, padding: "3px 6px", fontSize: 12, width: "auto", cursor: "pointer" };
+            const chk = (k, txt) => (
+              <label key={k} style={{ fontSize: 11, display: "flex", gap: 4, alignItems: "center", cursor: "pointer" }}>
+                <input type="checkbox" checked={!!a[k]} onChange={e => updAtaque(i, k, e.target.checked)} />{txt}
+              </label>);
+            return (
+              <div key={i} style={{ background: P.surface, border: `1px solid ${P.border}`, borderRadius: 5, padding: 8, display: "grid", gap: 6 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1.6fr 0.7fr 1.4fr 1fr auto", gap: 6, alignItems: "center" }}>
+                  <input value={a.nombre} placeholder={a.arma || "Nombre"} onChange={e => updAtaque(i, "nombre", e.target.value)}
+                    style={{ ...baseInput, padding: "3px 6px", fontSize: 12, fontWeight: 700, color: P.goldLt }} />
+                  {auto
+                    ? <div style={{ fontSize: 15, fontWeight: 700, color: P.gold, textAlign: "center" }}>{r.bono}</div>
+                    : <input value={a.bono} placeholder="+0" onChange={e => updAtaque(i, "bono", e.target.value)} style={{ ...baseInput, padding: "3px 6px", fontSize: 12 }} />}
+                  {auto && a.tipoAtk === "arma"
+                    ? <div style={{ fontSize: 13, color: P.text }}>{r.dano}</div>
+                    : <input value={a.dano} placeholder="Daño y tipo" onChange={e => updAtaque(i, "dano", e.target.value)} style={{ ...baseInput, padding: "3px 6px", fontSize: 12 }} />}
+                  <select value={a.maestria && a.maestria !== "—" ? a.maestria : (w?.maestria || "—")} onChange={e => updAtaque(i, "maestria", e.target.value)}
+                    title="Maestría (solo si puedes usar la maestría de esta arma)" style={sel}>
+                    {MAESTRIAS.map(m => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                  <button onClick={() => delAtaque(i)}
+                    style={{ background: "transparent", border: "none", color: P.crimsonLt, cursor: "pointer", fontSize: 16 }}>✕</button>
+                </div>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", fontSize: 11, color: P.textDim }}>
+                  <select value={a.tipoAtk || "manual"} onChange={e => updAtaque(i, "tipoAtk", e.target.value)} style={sel}>
+                    <option value="arma">Arma</option><option value="conjuro">Ataque de conjuro</option><option value="manual">Manual</option>
+                  </select>
+                  {a.tipoAtk === "arma" && <>
+                    <select value={a.arma || ""} onChange={e => updAtaque(i, "arma", e.target.value)} style={sel}>
+                      <option value="">— arma —</option>
+                      <option value={ATAQUE_SIN_ARMAS.nombre}>{ATAQUE_SIN_ARMAS.nombre}</option>
+                      {(char.armas || []).length > 0 && <optgroup label="Equipo">
+                        {[...new Set((char.armas || []).map(x => x.nombre))].map(n => <option key={"e" + n} value={n}>{n}</option>)}
+                      </optgroup>}
+                      <optgroup label="Todas las armas">
+                        {ARMAS_DB.map(x => <option key={x.nombre} value={x.nombre}>{x.nombre}</option>)}
+                      </optgroup>
                     </select>
-                  </td>
-                  <td style={{ padding: "3px 4px" }}>
-                    <button onClick={() => delAtaque(i)}
-                      style={{ background: "transparent", border: "none",
-                        color: P.crimsonLt, cursor: "pointer", fontSize: 16 }}>✕</button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <select value={a.caract || "auto"} onChange={e => updAtaque(i, "caract", e.target.value)} style={sel} title="Característica del ataque">
+                      <option value="auto">Caract.: auto</option>
+                      {ATTRS.map(x => <option key={x} value={x}>{ATTR_CORTO[x]}</option>)}
+                    </select>
+                    <select value={a.comp || "auto"} onChange={e => updAtaque(i, "comp", e.target.value)} style={sel} title="Competencia con el arma">
+                      <option value="auto">Competencia: auto</option><option value="si">Competente</option><option value="no">No competente</option>
+                    </select>
+                    {(/versátil/.test(props) || a.arma === ATAQUE_SIN_ARMAS.nombre) && chk("dosManos", a.arma === ATAQUE_SIN_ARMAS.nombre ? "Manos libres" : "A dos manos")}
+                    {/arrojadiz/.test(props) && w?.tipo === "melee" && chk("lanzada", "Lanzada")}
+                    <span>Mágica</span><Num value={a.magico || 0} onChange={v => updAtaque(i, "magico", v)} min={0} max={3} style={{ width: 44 }} />
+                  </>}
+                  {auto && <><span>Otros: ataque</span><Num value={a.extraAtk || 0} onChange={v => updAtaque(i, "extraAtk", v)} min={-10} max={10} style={{ width: 44 }} /></>}
+                  {a.tipoAtk === "arma" && <><span>daño</span><Num value={a.extraDano || 0} onChange={v => updAtaque(i, "extraDano", v)} min={-10} max={20} style={{ width: 44 }} /></>}
+                </div>
+                {auto && r.notas.length > 0 && (
+                  <div style={{ fontSize: 11, color: r.notas.includes("Sin competencia") ? P.crimsonLt : P.textDim }}>{r.notas.join(" · ")}</div>
+                )}
+              </div>
+            );
+          })}
         </div>
-        <div style={{ marginTop: 10 }}>
-          <Btn onClick={addAtaque} variant="gold">+ Añadir ataque</Btn>
+        <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Btn onClick={() => addAtaque("arma")} variant="gold">+ Ataque con arma</Btn>
+          <Btn onClick={() => addAtaque("conjuro")} variant="gold">+ Ataque de conjuro</Btn>
+          <Btn onClick={() => addAtaque("manual")}>+ Manual</Btn>
+        </div>
+        <div style={{ marginTop: 8, fontSize: 11, color: P.textDim, lineHeight: 1.5 }}>
+          Se calculan solos con tus características, tu competencia, la bonificación mágica y los estilos de combate (Tiro con arco, Duelo,
+          Armas arrojadizas, Combate sin armas). Combate con dos armas y Armas a dos manos no cambian el número: aplícalos al tirar.
         </div>
       </Card>
 
@@ -4167,7 +4283,7 @@ export default function DnDCreator() {
     // ── Ataques ───────────────────────────────────────────────────────────────
     const maxAtk = Math.max(char.ataques.length, 5);
     const atkRows = Array.from({length: maxAtk}, (_, i) => {
-      const a = char.ataques[i];
+      const a = char.ataques[i] && vistaAtaque(char, char.ataques[i]);
       return `<tr><td>${esc(a?.nombre||"")}</td><td>${esc(a?.bono||"")}</td><td>${esc(a?.dano||"")}</td><td>${esc(a?.tipo||"")}</td><td>${esc(a?.maestria||"")}</td></tr>`;
     }).join("");
 
@@ -4337,7 +4453,7 @@ export default function DnDCreator() {
     const insStr = char.inspiracion ? "★" : "☆";
 
     // ── Ataques overlay ──────────────────────────────────────────────────────────
-    const atkOverlay = char.ataques.slice(0,10).map((a,i) => {
+    const atkOverlay = char.ataques.slice(0,10).map(x => vistaAtaque(char, x)).map((a,i) => {
       const y = 180 + i*15;
       return ab(esc(a.nombre||""), 226, y, {fs:7, w:120}) +
              ab(esc(a.bono||""), 350, y, {fs:7, w:52, align:"right"}) +
