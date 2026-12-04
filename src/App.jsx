@@ -991,6 +991,37 @@ const vistaAtaque = (c, a) => {
   return { ...a, nombre: a.nombre || a.arma || "", bono: r.bono, dano: r.dano, maestria: a.maestria && a.maestria !== "—" ? a.maestria : (w?.maestria || a.maestria) };
 };
 
+// ─── Velocidad (PHB 2024: especies, rasgos de clase, dotes y armadura) ───────
+const fmtM = m => `${String(Math.round(m * 10) / 10).replace(".", ",")} m`;
+const calcVelocidad = c => {
+  const esp = c.especie || "";
+  const base = esp.startsWith("Goliat") || esp === "Elfo (Elfo de los Bosques)" ? 10.5 : 9;
+  const notas = [`${esp || "Especie"}: ${fmtM(base)}`];
+  let v = base;
+  const arm = (c.armaduras || []).filter(a => a.equipada);
+  const pesada = arm.find(a => a.tipo === "Pesada");
+  const conArmadura = arm.some(a => a.tipo !== "Escudo"), conEscudo = arm.some(a => a.tipo === "Escudo");
+  const sumar = (m, txt) => { v += m; notas.push(`${txt} ${m > 0 ? "+" : ""}${fmtM(m)}`); };
+  if (nivelEn(c, "Bárbaro") >= 5 && !pesada) sumar(3, "Movimiento rápido");
+  const nm = nivelEn(c, "Monje");
+  if (nm >= 2 && !conArmadura && !conEscudo) sumar(nm >= 18 ? 9 : nm >= 14 ? 7.5 : nm >= 10 ? 6 : nm >= 6 ? 4.5 : 3, "Movimiento sin armadura");
+  const errante = nivelEn(c, "Explorador") >= 6;
+  if (errante && !pesada) sumar(3, "Errante");
+  if ((c.progresion || []).some(p => p.clase === "Paladín" && p.subclase === "✦ Juramento de Gloria" && p.niveles >= 7)) sumar(3, "Aura de celeridad");
+  if (tieneDote(c, "Veloz")) sumar(3, "Veloz");
+  if (tieneDote(c, "★ Don de la Velocidad")) sumar(9, "Don de la velocidad");
+  if (pesada && (pesada.fueMín || 0) > (c.fue || 0)) sumar(-3, `${pesada.nombre} sin Fue ${pesada.fueMín}`);
+  if (Number(c.velOtros)) sumar(Number(c.velOtros), "Otros");
+  v = Math.max(0, v);
+  const extra = [];
+  if (errante || tieneDote(c, "Atleta")) extra.push(`trepar ${fmtM(v)}`);
+  if (errante) extra.push(`nadar ${fmtM(v)}`);
+  const temp = [];
+  if (esp.startsWith("Dracónido") && nivelTotal(c.progresion) >= 5) temp.push("Vuelo dracónico (temporal)");
+  if (esp === "Aasimar" && nivelTotal(c.progresion) >= 3) temp.push("Revelación celestial: alas (temporal)");
+  return { andar: v, texto: fmtM(v), extra, temp, notas };
+};
+
 // ─── Dotes: cuántas y de qué categoría según las reglas de 2024 ──────────────
 // Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
 // esa dote u otra para la que cumplas los requisitos. Don épico (nivel 19): un don épico u otra dote.
@@ -3043,10 +3074,22 @@ function TabCombate({ char, u }) {
                 </div>
               );
             })()},
-            { label: "Velocidad", content: (
-              <Inp value={char.velocidad} onChange={v => u("velocidad", v)}
-                style={{ fontSize: 22, textAlign: "center", color: P.gold }} />
-            )},
+            { label: "Velocidad", content: (() => {
+              const vel = calcVelocidad(char);
+              return (
+                <div title={vel.notas.join("\n")}>
+                  <div style={{ fontSize: 30, fontWeight: 700, color: P.gold, textAlign: "center", fontFamily: "Cinzel, serif" }}>
+                    {vel.texto}
+                  </div>
+                  {vel.extra.length > 0 && <div style={{ fontSize: 11, color: P.goldLt, textAlign: "center" }}>{vel.extra.join(" · ")}</div>}
+                  <div style={{ fontSize: 10, color: P.textDim, textAlign: "center", lineHeight: 1.4 }}>{vel.notas.join(" · ")}</div>
+                  {vel.temp.length > 0 && <div style={{ fontSize: 10, color: P.textDim, textAlign: "center" }}>{vel.temp.join(" · ")}</div>}
+                  <div style={{ display: "flex", gap: 4, justifyContent: "center", alignItems: "center", fontSize: 10, color: P.textDim, marginTop: 3 }}>
+                    Otros (m) <Num value={char.velOtros || 0} onChange={v => u("velOtros", v)} min={-30} max={30} style={{ width: 52, padding: "1px 4px", fontSize: 11 }} />
+                  </div>
+                </div>
+              );
+            })()},
           ].map(({ label, content }) => (
             <div key={label} style={{ textAlign: "center" }}>
               <Lbl>{label}</Lbl>
@@ -4428,7 +4471,7 @@ export default function DnDCreator() {
     })();
 
     // Velocidad
-    const velStr = char.velocidad ? `${char.velocidad}m` : "9m";
+    const velStr = calcVelocidad(char).texto.replace(" ", "");
 
     // Tamaño
     const tamStr = char.tamano || "M";
