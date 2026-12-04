@@ -2363,6 +2363,21 @@ const mkChar = () => ({
   dotes: [],
 });
 
+// Herramientas que dan la clase inicial, las de multiclase, las subclases y el trasfondo (PHB 2024 / Forja)
+const HERR_CLASE_INI = { Bardo: "Tres instrumentos musicales (a elegir)", Druida: "Útiles de herborista",
+  Monje: "Un tipo de herramientas de artesano o instrumento musical (a elegir)", Pícaro: "Herramientas de ladrón",
+  Artífice: "Herramientas de ladrón, herramientas de manitas y un tipo de herramientas de artesano (a elegir)" };
+const HERR_CLASE_MUL = { Bardo: "Un instrumento musical (a elegir)", Pícaro: "Herramientas de ladrón", Artífice: "Herramientas de manitas" };
+const HERR_SUBCLASE = { Alquimista: "Suministros de alquimista y útiles de herborista", Armero: "Herramientas de herrero",
+  Artillero: "Herramientas de ebanista", "Herrero de Batalla": "Herramientas de herrero", Cartógrafo: "Suministros de calígrafo y herramientas de cartógrafo" };
+const herramientasAuto = c => {
+  const cl = c.progresion.filter(p => p.clase);
+  return [DATOS_TRASFONDO[c.trasfondo]?.herramienta ? `${DATOS_TRASFONDO[c.trasfondo].herramienta} (trasfondo)` : null,
+    ...cl.map((p, i) => (i === 0 ? HERR_CLASE_INI : HERR_CLASE_MUL)[p.clase]),
+    ...cl.map(p => p.niveles >= 3 && HERR_SUBCLASE[(p.subclase||"").replace(/^✦\s*/,"")] ? `${HERR_SUBCLASE[p.subclase.replace(/^✦\s*/,"")]} (${p.subclase.replace(/^✦\s*/,"")})` : null),
+  ].filter(Boolean);
+};
+
 // Nivel total = suma de niveles en todas las clases
 const nivelTotal = prog => prog.reduce((s, c) => s + (c.niveles || 0), 0);
 
@@ -4006,6 +4021,11 @@ function TabEquipo({ char, u, un }) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         <Card>
           <SecTitle>Competencias con herramientas</SecTitle>
+          {herramientasAuto(char).length > 0 && (
+            <div style={{ fontSize: 11, color: P.textDim, marginBottom: 6 }}>
+              Por clase, subclase y trasfondo: {herramientasAuto(char).join(" · ")}. Escribe aquí cuáles eliges y cualquier otra.
+            </div>
+          )}
           <Ta value={char.proficiencias} onChange={v => u("proficiencias", v)}
             placeholder={"Armaduras: Ligera, Media\nArmas: Marciales, Simples\nHerramientas: Instrumentos de cuerda"}
             rows={6} />
@@ -4524,8 +4544,8 @@ export default function DnDCreator() {
 
     // ── Entrenamiento y competencias (PHB 2024: clase inicial completa; multiclase, lo reducido) ──
     const clasesP = char.progresion.filter(p=>p.clase);
-    const ARM_INI = {Bárbaro:"LME",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LME",Explorador:"LME",Guerrero:"LMPE",Paladín:"LMPE",Pícaro:"L",Artífice:"LME"};
-    const ARM_MUL = {Bárbaro:"E",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LME",Explorador:"LME",Guerrero:"LME",Paladín:"LME",Pícaro:"L",Artífice:"LME"};
+    const ARM_INI = {Bárbaro:"LME",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LE",Explorador:"LME",Guerrero:"LMPE",Paladín:"LMPE",Pícaro:"L",Artífice:"LME"};
+    const ARM_MUL = {Bárbaro:"E",Bardo:"L",Brujo:"L",Clérigo:"LME",Druida:"LE",Explorador:"LME",Guerrero:"LME",Paladín:"LME",Pícaro:"L",Artífice:"LME"};
     const ARMAS_INI = {Bárbaro:"Sencillas y marciales",Bardo:"Sencillas",Brujo:"Sencillas",Clérigo:"Sencillas",Druida:"Sencillas",Explorador:"Sencillas y marciales",Guerrero:"Sencillas y marciales",Hechicero:"Sencillas",Mago:"Sencillas",Monje:"Sencillas y marciales con la propiedad Ligera",Paladín:"Sencillas y marciales",Pícaro:"Sencillas y marciales con la propiedad Sutil o Ligera",Artífice:"Sencillas"};
     const ARMAS_MUL = {Bárbaro:"Marciales",Explorador:"Marciales",Guerrero:"Marciales",Paladín:"Marciales"};
     const nomDotes = char.dotes.map(d=>d.nombre||d);
@@ -4537,7 +4557,7 @@ export default function DnDCreator() {
       + lineasProf.filter(l=>/^armaduras?\b/i.test(l)).map(l=>(/ligera/i.test(l)?"L":"")+(/media/i.test(l)?"M":"")+(/pesada/i.test(l)?"P":"")+(/escudo/i.test(l)?"E":"")).join("");
     const armasTxt = [...new Set(clasesP.map((p,i)=>(i===0?ARMAS_INI:ARMAS_MUL)[p.clase]).filter(Boolean))].join("; ")
       + lineasProf.filter(l=>/^armas?\s*:/i.test(l)).map(l=>"\n"+l.replace(/^armas?\s*:\s*/i,"")).join("");
-    const herrTxt = [DATOS_TRASFONDO[char.trasfondo]?.herramienta, ...lineasProf.filter(l=>!/^armas?\s*:|^armaduras?\b/i.test(l)).map(l=>l.replace(/^herramientas?\s*:\s*/i,""))]
+    const herrTxt = [...herramientasAuto(char), ...lineasProf.filter(l=>!/^armas?\s*:|^armaduras?\b/i.test(l)).map(l=>l.replace(/^herramientas?\s*:\s*/i,""))]
       .filter(Boolean).join("\n");
     const espRasgosNombres = (DESC_RASGOS.esp[(char.especie||"").split(" (")[0]]||[]).map(([n])=>n);
 
@@ -4740,7 +4760,7 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
   <!-- ENTRENAMIENTO CON ARMADURAS, ARMAS Y HERRAMIENTAS -->
   ${[["L",69.5],["M",104.4],["P",139.9],["E",177.7]].map(([k,x]) => entrArm.includes(k) ? abC("◆", x, 647.5, {fs:9}) : "").join("")}
   ${abBox(esc(armasTxt), 16, 668, 180, 47)}
-  ${abBox(esc(herrTxt), 16, 728, 180, 34)}
+  ${abBox(esc(herrTxt), 24, 726, 172, 29)}
 
   <!-- ATAQUES -->
   ${atkOverlay}
@@ -4770,6 +4790,9 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
 
   <!-- CONJUROS (col derecha pg2) -->
   ${conjOverlay}
+
+  <!-- ALINEAMIENTO -->
+  ${ab(esc(char.alineamiento||""), 458, 279, {fs:8, w:128, fit:true})}
 
   <!-- ASPECTO, HISTORIA, IDIOMAS, EQUIPO, MONEDAS -->
   ${abBox(esc([[["Edad",char.edad],["Altura",char.altura],["Peso",char.peso],["Ojos",char.ojos],["Cabello",char.cabello],["Piel",char.piel]].filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(" · "), char.apariencia].filter(Boolean).join("\n")), 414, 34, 172, 63)}
