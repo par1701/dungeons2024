@@ -4692,11 +4692,15 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
 
     const html = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=720">
 <title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
   @page { size: A4; margin: 20mm 5mm; }
   @page txt { size: A4; margin: 12mm 12mm 10mm; }
   html, body { height: auto; }
+  /* Ancho de maquetación mayor que la hoja: iOS escala al ancho y, si la hoja lo llenaba, se desbordaba por abajo */
+  body { width: 720px; margin: 0 auto; }
+  .sheet-page { margin: 0 auto; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
