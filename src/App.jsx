@@ -4696,14 +4696,16 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
 <style>
   @page { size: A4; margin: 20mm 5mm; }
   @page txt { size: A4; margin: 12mm 12mm 10mm; }
+  html, body { height: auto; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
     position: relative;
     width: 603px; height: 774px;
-    page-break-after: always;
     overflow: hidden;
+    break-inside: avoid; page-break-inside: avoid;
   }
+  .sheet-page + .sheet-page { break-before: page; page-break-before: always; }
   .sheet-page img.bg {
     position:absolute; left:0; top:0; width:603px; height:774px;
   }
