@@ -4710,8 +4710,9 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
 </div>`;
     })();
 
+    const esIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const html = `<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8">
+<html lang="es"${esIOS ? ' class="ios"' : ""}><head><meta charset="UTF-8">
 <meta name="viewport" content="width=720">
 <title>${esc(char.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
@@ -4721,6 +4722,8 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
   /* Ancho de maquetación mayor que la hoja: iOS escala al ancho y, si la hoja lo llenaba, se desbordaba por abajo */
   body { width: 720px; margin: 0 auto; }
   .sheet-page { margin: 0 auto; }
+  /* iOS/iPadOS imprime con un margen inferior grande y ampliado: se reduce la hoja para que quepa en una página */
+  .ios .sheet-page { zoom: .86; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
