@@ -159,7 +159,7 @@ const ALINEAMIENTOS = ["Legal Bueno","Neutral Bueno","Caótico Bueno","Legal Neu
 const DADO_CLASE = {
   "Bárbaro": "d12", "Bardo": "d8", "Brujo": "d8", "Clérigo": "d8",
   "Druida": "d8", "Explorador": "d10", "Guerrero": "d10", "Hechicero": "d6",
-  "Mago": "d6", "Monje": "d10", "Paladín": "d10", "Pícaro": "d8",
+  "Mago": "d6", "Monje": "d8", "Paladín": "d10", "Pícaro": "d8",
   "Artífice": "d8",
 };
 
@@ -4459,7 +4459,27 @@ export default function DnDCreator() {
 
     // ── Página 3: rasgos de especie ───────────────────────────────────────────
     const espBase = (char.especie||"").split(" (")[0];
-    const especieTxt = (DESC_RASGOS.esp[espBase]||[]).map(([n,t]) => `<div class="txt-rasgo"><b>${esc(n)}.</b> ${esc(t)}</div>`).join("");
+    // Linajes con varias opciones (gigante, élfico, gnomo, infernal, dracónico): solo se muestra la del personaje
+    const filtraLinaje = (n, t) => {
+      const sub = ((char.especie||"").match(/\((.*)\)/)||[])[1]?.toLowerCase();
+      if (!sub) return t;
+      if (n === "Linaje dracónico") {
+        const i = t.indexOf(": ");
+        const cl = t.slice(i + 2).replace(/\.$/, "").split("; ").find(c => new RegExp(`\\b${sub}\\b`).test(c));
+        return cl ? `${t.slice(0, i + 2)}${cl}.` : t;
+      }
+      const etq = { "Linaje gigante": ["Fuego","Colinas","Nubes","Escarcha","Piedra","Tormentas"],
+        "Linaje élfico": ["Alto elfo","Drow","Elfo de los bosques"], "Linaje gnomo": ["Gnomo de las rocas","Gnomo de los bosques"],
+        "Legado infernal": ["Abisal","Ctónico","Infernal"] }[n];
+      const el = etq?.find(e => sub.includes(e.toLowerCase()));
+      if (!el) return t;
+      const ini = e => { const k = t.indexOf(e + ": "); return k === 0 || (k > 1 && t.slice(k - 2, k) === ". ") ? k : -1; };
+      const pos = etq.map(ini).filter(k => k >= 0).sort((a, b) => a - b);
+      const a = ini(el); if (a < 0) return t;
+      const b = pos.find(k => k > a);
+      return (t.slice(0, pos[0]) + t.slice(a, b ?? t.length)).trim();
+    };
+    const especieTxt = (DESC_RASGOS.esp[espBase]||[]).map(([n,t]) => `<div class="txt-rasgo"><b>${esc(n)}.</b> ${esc(filtraLinaje(n, t))}</div>`).join("");
     const especieBlk = especieTxt ? `<div class="txt-clase"><div class="txt-tit">${esc(char.especie)}</div>${especieTxt}</div>` : "";
 
     // ── Página 3: conjuros (textos completos) ─────────────────────────────────
