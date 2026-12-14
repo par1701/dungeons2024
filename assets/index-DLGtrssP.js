@@ -64,7 +64,7 @@ Enano
 ${p.length?'<div class="txt-h1">Armas y trucos de daño (continuación)</div>'+H(["Nombre","Bonif. atq./CD","Daño y tipo","Notas"],p.map(N=>[h(N.nombre||""),h(N.bono||""),h(N.dano||""),h((N.tipo||"")+(N.maestria?` · ${N.maestria}`:""))])):""}
 ${M.length?'<div class="txt-h1">Trucos y conjuros preparados (continuación)</div>'+H(["Nivel","Nombre","Tiempo","Alcance","C · R · M","Notas"],M.map(N=>{const le=An.find(Te=>Te.nombre===N.nombre)||{},be=N.v??le.v;return[be===0?"T":String(be??""),(N.preparado?"◆ ":"")+h(N.nombre),h(le.t||""),h(le.alc||""),[(le.dur||"").includes("Conc")?"C":"",le.ritual?"R":"",(le.c||"").includes("M")?"M":""].filter(Boolean).join(" · "),h(le.esc||"")]})):""}
 </div>`})(),fm=`<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8">
+<html lang="es"${/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1?' class="ios"':""}><head><meta charset="UTF-8">
 <meta name="viewport" content="width=720">
 <title>${h(o.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
@@ -74,6 +74,8 @@ ${M.length?'<div class="txt-h1">Trucos y conjuros preparados (continuación)</di
   /* Ancho de maquetación mayor que la hoja: iOS escala al ancho y, si la hoja lo llenaba, se desbordaba por abajo */
   body { width: 720px; margin: 0 auto; }
   .sheet-page { margin: 0 auto; }
+  /* iOS/iPadOS imprime con un margen inferior grande y ampliado: se reduce la hoja para que quepa en una página */
+  .ios .sheet-page { zoom: .86; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
