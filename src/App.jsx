@@ -1023,6 +1023,80 @@ const calcVelocidad = c => {
   return { andar: v, texto: fmtM(v), extra, temp, notas };
 };
 
+// ─── PDF directo: renderiza el HTML de la hoja y lo convierte en un PDF descargable ───
+// (evita el diálogo de impresión, cuyos márgenes y escalado varían según el navegador)
+const generarPDFDirecto = async (html, archivo) => {
+  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
+  const aviso = document.createElement("div");
+  aviso.textContent = "Generando PDF…";
+  aviso.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:99999;background:#140f07;color:#e8d5a3;border:1px solid #5a3a18;padding:8px 16px;border-radius:6px;font:600 14px Georgia,serif";
+  document.body.appendChild(aviso);
+  const ifr = document.createElement("iframe");
+  ifr.style.cssText = "position:fixed;left:-10000px;top:0;width:900px;height:1200px;border:0;visibility:hidden";
+  document.body.appendChild(ifr);
+  try {
+    const d = ifr.contentDocument;
+    d.open(); d.write(html); d.close();
+    await Promise.all([...d.images].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })));
+    if (d.fonts?.ready) await d.fonts.ready;
+    await new Promise(r => setTimeout(r, 150));
+    const opts = { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, logging: false };
+    const jpg = c => c.toDataURL("image/jpeg", 0.92);
+    let pdf = null;
+    const nuevaPagina = (w, h) => {
+      if (!pdf) pdf = new jsPDF({ unit: "pt", format: [w, h], orientation: w > h ? "l" : "p", compress: true });
+      else pdf.addPage([w, h], w > h ? "l" : "p");
+    };
+
+    // Hojas oficiales: una página del tamaño de la hoja (603×774 pt)
+    for (const hoja of d.querySelectorAll(".sheet-page")) {
+      hoja.style.margin = "0"; hoja.style.boxShadow = "none";
+      const c = await html2canvas(hoja, opts);
+      nuevaPagina(603, 774);
+      pdf.addImage(jpg(c), "JPEG", 0, 0, 603, 774, undefined, "FAST");
+    }
+
+    // Hojas de texto: A4, empaquetando bloques sin cortarlos cuando caben
+    const A4w = 595.28, A4h = 841.89, mg = 34;
+    const anchoPx = 700, k = (A4w - 2 * mg) / anchoPx, altoPx = (A4h - 2 * mg) / k, hueco = 8;
+    for (const pg of d.querySelectorAll(".txt-page")) {
+      pg.style.cssText += ";padding:0;margin:0;box-shadow:none;max-width:none;width:" + anchoPx + "px;background:#fff";
+      const bloques = [...pg.children];
+      let y = altoPx + 1; // fuerza página nueva al empezar
+      for (let i = 0; i < bloques.length; i++) {
+        const b = bloques[i];
+        const h = b.getBoundingClientRect().height;
+        if (h < 1) continue;
+        const sig = bloques[i + 1];
+        const reserva = b.classList.contains("txt-h1") && sig ? Math.min(h + hueco + sig.getBoundingClientRect().height, altoPx) : h;
+        const c = await html2canvas(b, opts);
+        if (h <= altoPx) {
+          if (y + reserva > altoPx) { nuevaPagina(A4w, A4h); y = 0; }
+          pdf.addImage(jpg(c), "JPEG", mg, mg + y * k, anchoPx * k, h * k, undefined, "FAST");
+          y += h + hueco;
+        } else {
+          // Bloque más alto que una página: se trocea por filas de la imagen
+          const porTrozo = Math.floor(c.height * (altoPx / h));
+          for (let off = 0; off < c.height; off += porTrozo) {
+            const alto = Math.min(porTrozo, c.height - off);
+            const t = document.createElement("canvas");
+            t.width = c.width; t.height = alto;
+            t.getContext("2d").drawImage(c, 0, off, c.width, alto, 0, 0, c.width, alto);
+            nuevaPagina(A4w, A4h);
+            pdf.addImage(jpg(t), "JPEG", mg, mg, anchoPx * k, (alto / c.height) * h * k, undefined, "FAST");
+            y = ((off + alto) / c.height) * h + hueco;
+          }
+          y = y % altoPx;
+        }
+      }
+    }
+    pdf.save(archivo);
+  } finally {
+    ifr.remove();
+    aviso.remove();
+  }
+};
+
 // ─── Dotes: cuántas y de qué categoría según las reglas de 2024 ──────────────
 // Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
 // esa dote u otra para la que cumplas los requisitos. Don épico (nivel 19): un don épico u otra dote.
@@ -4883,11 +4957,16 @@ ${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conj
 <script>document.querySelectorAll(".fitbox").forEach(b=>{let f=parseFloat(b.style.fontSize);while(b.scrollHeight>b.clientHeight+0.5&&f>4.5){f-=0.25;b.style.fontSize=f+"px";}});</script>
 </body></html>`;
 
-    const win = window.open("", "_blank", "width=860,height=1100");
-    if (!win) { alert("Permite ventanas emergentes para exportar el PDF."); return; }
-    win.document.write(html);
-    win.document.close();
-    setTimeout(() => { win.focus(); win.print(); }, 600);
+    // Se genera el PDF directamente (sin diálogo de impresión); si falla, se recurre a imprimir.
+    const archivo = `${(char.nombre || "Personaje").replace(/[^\p{L}\p{N} ._-]/gu, "").trim() || "Personaje"} - DD 2024.pdf`;
+    generarPDFDirecto(html.replace(' class="ios"', ""), archivo).catch(err => {
+      console.error("PDF directo falló, se usa impresión:", err);
+      const win = window.open("", "_blank", "width=860,height=1100");
+      if (!win) { alert("No se pudo generar el PDF. Permite ventanas emergentes para imprimir."); return; }
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => { win.focus(); win.print(); }, 600);
+    });
   };
 
   const tabProps = { char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab };
