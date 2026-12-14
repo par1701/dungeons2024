@@ -65,11 +65,15 @@ ${p.length?'<div class="txt-h1">Armas y trucos de daño (continuación)</div>'+G
 ${E.length?'<div class="txt-h1">Trucos y conjuros preparados (continuación)</div>'+G(["Nivel","Nombre","Tiempo","Alcance","C · R · M","Notas"],E.map(U=>{const fe=jn.find(He=>He.nombre===U.nombre)||{},Ie=U.v??fe.v;return[Ie===0?"T":String(Ie??""),(U.preparado?"◆ ":"")+h(U.nombre),h(fe.t||""),h(fe.alc||""),[(fe.dur||"").includes("Conc")?"C":"",fe.ritual?"R":"",(fe.c||"").includes("M")?"M":""].filter(Boolean).join(" · "),h(fe.esc||"")]})):""}
 </div>`})(),gm=`<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=720">
 <title>${h(o.nombre||"Personaje")} — D&amp;D 2024</title>
 <style>
   @page { size: A4; margin: 20mm 5mm; }
   @page txt { size: A4; margin: 12mm 12mm 10mm; }
   html, body { height: auto; }
+  /* Ancho de maquetación mayor que la hoja: iOS escala al ancho y, si la hoja lo llenaba, se desbordaba por abajo */
+  body { width: 720px; margin: 0 auto; }
+  .sheet-page { margin: 0 auto; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { background:#fff; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   .sheet-page {
