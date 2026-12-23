@@ -3829,7 +3829,12 @@ function TabConjuros({ char, u }) {
   const [nuevo, setNuevo] = useState({ nombre:"", v:0, esc:"Evocación", t:"", alc:"", c:"", dur:"", d:"" });
 
   // Clases del personaje para filtrar por defecto
-  const clasesPj = char.progresion.filter(p => p.clase).map(p => p.clase);
+  // Listas de conjuros: la de la clase o, en subclases lanzadoras, la que indica la subclase
+  const LISTA_SUBCLASE = { "✦ Caballero Arcano": "Mago", "✦ Embaucador Arcano": "Mago", "Guerrero de las Artes Místicas": "Hechicero" };
+  const clasesPj = [...new Set(char.progresion.filter(p => p.clase).flatMap(p => {
+    const extra = LISTA_SUBCLASE[p.subclase];
+    return extra && (p.niveles || 0) >= 3 ? [p.clase, extra] : [p.clase];
+  }))];
 
   // Conjuros ya en la hoja
   const yaEnHoja = new Set(char.conjuros.map(c => c.nombre));
