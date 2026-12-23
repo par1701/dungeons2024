@@ -4703,9 +4703,39 @@ export default function DnDCreator() {
     }).join("") : "";
 
     // ── Página 3: rasgos de clase (con texto completo de RASGOS_CLASE) ────────
+    // Valores de la tabla de clase al nivel actual (última fila ≤ nivel, arrastrando columnas)
+    const normT = x => (x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const valoresTabla = (rasgos, nivel) => {
+      const cols = {};
+      for (let n = 1; n <= nivel; n++) {
+        for (const r of (rasgos[n] || [])) {
+          if (!r.startsWith("Tabla — ")) continue;
+          for (const parte of r.slice(8).split(" | ")) {
+            const m = parte.match(/^(.+?): (.+)$/) || parte.match(/^(Espacios) (.+)$/);
+            if (m) cols[m[1] === "Espacios" ? "Espacios de conjuro" : m[1]] = m[2];
+          }
+        }
+      }
+      return cols;
+    };
+    // Si el rasgo remite a "la tabla", se indican los valores concretos de su nivel
+    const valorActual = (cols, nivel, nombre, desc) => {
+      if (!desc || !/tabla/i.test(desc)) return "";
+      const N = normT(nombre);
+      const magia = /lanzamiento|magia del pacto/.test(N);
+      const ALIAS = { "fuente de magia": "puntos de hechiceria" };
+      const rel = Object.entries(cols).filter(([c]) => {
+        const k = normT(c);
+        if (magia) return /^(trucos|conjuros preparados|espacios|nivel de los espacios)/.test(k);
+        if (ALIAS[N] === k) return true;
+        return N.includes(k) || k.includes(N) || N.split(" ").some(w => w.length >= 8 && k.includes(w));
+      });
+      return rel.length ? ` <span class="txt-val">▸ Nivel ${nivel}: ${rel.map(([c, v]) => `${esc(c)} ${esc(v)}`).join(" · ")}</span>` : "";
+    };
     const rasgosTextoLargo = char.progresion.filter(p=>p.clase).map(p => {
       const rasgos = RASGOS_CLASE[p.clase] || {};
       const sub    = p.subclase ? (RASGOS_SUBCLASE[p.subclase] || {}) : {};
+      const tabNivel = valoresTabla(rasgos, p.niveles || 0);
       const bloques = [];
       const vistos = new Set();
       for (let n = 1; n <= (p.niveles||0); n++) {
@@ -4716,7 +4746,7 @@ export default function DnDCreator() {
           const desc = (sub[n]||[]).includes(r) ? DESC_RASGOS.sub[p.subclase]?.[k] : DESC_RASGOS.clase[p.clase]?.[k];
           const rep = vistos.has(p.clase+"|"+k);
           vistos.add(p.clase+"|"+k);
-          return `<div class="txt-rasgo"><b>${esc(r)}.</b> ${rep ? `<span class="txt-muted">(ver nivel anterior)</span>` : esc(desc || "")}</div>`;
+          return `<div class="txt-rasgo"><b>${esc(r)}.</b> ${rep ? `<span class="txt-muted">(ver nivel anterior)</span>` : esc(desc || "") + valorActual(tabNivel, p.niveles, r, desc)}</div>`;
         });
         if (items.length) bloques.push(`<div class="txt-niv">Nivel ${n}</div>${items.join("")}`);
       }
@@ -5018,6 +5048,7 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
   .txt-rasgo{ font-size:7pt; margin-left:3mm; margin-bottom:.8mm; line-height:1.3; }
   .txt-clase{ margin-bottom:3mm; }
   .txt-muted{ color:#888; font-style:italic; }
+  .txt-val{ font-weight:700; }
   @media print { .sheet-page { zoom: 1.25; margin: 0 auto; } }
   @media screen {
     body { background:#ccc; }
