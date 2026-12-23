@@ -283,7 +283,7 @@ const SUBCLASES = {
 
 
 
-// Dotes de las reglas de 2024 (✦ = Origen | ★ = Don épico | «Estilo:» = Estilo de combate | sin marca = General)
+// Dotes de las reglas de 2024 (✦ = Origen | ★ = Don épico | dotes de estilo de combate = Estilo de combate | sin marca = General)
 // Fuentes: PHB 2024, Héroes de Faerûn, Arcana Unleashed y Eberron: Forja del Artificiero
 const DOTES_PHB = [
   // ══ Origen (nivel 1, por trasfondo) ══════════════════
@@ -294,9 +294,9 @@ const DOTES_PHB = [
   "✦ Duro",
   "✦ Fabricante",
   "✦ Habilidoso",
-  "✦ Iniciado en la Magia (Clérigo)",
-  "✦ Iniciado en la Magia (Druida)",
-  "✦ Iniciado en la Magia (Mago)",
+  "✦ Iniciado en la magia (clérigo)",
+  "✦ Iniciado en la magia (druida)",
+  "✦ Iniciado en la magia (mago)",
   "✦ Matón de taberna",
   "✦ Músico",
   "✦ Sanador",
@@ -426,18 +426,18 @@ const DOTES_PHB = [
   "Marca de Dragón Potente",
   // ══ Estilos de combate ═══════════════════════════════
   // PHB 2024
-  "Estilo: Combate con Armas a Dos Manos",
-  "Estilo: Combate con Armas Arrojadizas",
-  "Estilo: Combate con Dos Armas",
-  "Estilo: Combate sin Armas",
-  "Estilo: Defensa",
-  "Estilo: Duelo",
-  "Estilo: Intercepción",
-  "Estilo: Lucha a Ciegas",
-  "Estilo: Protección",
-  "Estilo: Tiro con Arco",
+  "Combate con armas a dos manos",
+  "Combate con armas arrojadizas",
+  "Combate con dos armas",
+  "Combate sin armas",
+  "Defensa",
+  "Duelo",
+  "Intercepción",
+  "Lucha a ciegas",
+  "Protección",
+  "Tiro con arco",
   // Arcana Unleashed (trad. no oficial)
-  "Estilo: Guerrero Arcano",
+  "Guerrero arcano",
   // ══ Dones épicos (nivel 19+) ═════════════════════════
   // PHB 2024
   "★ Don de la fortaleza",
@@ -482,9 +482,9 @@ const DATOS_DOTE = {
   "✦ Duro": { desc: "Tus PG máximos aumentan el doble de tu nivel de personaje al obtenerla, y +2 cada vez que subes de nivel.", asi: null },
   "✦ Fabricante": { desc: "Competencia con tres herramientas de artesano de la tabla de Fabricación rápida. 20 % de descuento al comprar objetos no mágicos. Tras un descanso largo, con las herramientas adecuadas, fabricas un objeto que dura hasta el siguiente descanso largo: albañil (polipasto), alfarero (jarro, lámpara), carpintero (antorcha, escalera), curtidor (bolsa, estuche), ebanista (bastón, garrote, garrote grande), herrero (abrojos, bolas de metal, cubo, garfio de escalada, olla de hierro), manitas (campana, pala, yesquero), tejedor (cesta, cuerda, red, tienda).", asi: null },
   "✦ Habilidoso": { desc: "Competencia en tres habilidades o herramientas, en cualquier combinación. Repetible.", asi: null },
-  "✦ Iniciado en la Magia (Clérigo)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de clérigo (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
-  "✦ Iniciado en la Magia (Druida)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de druida (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
-  "✦ Iniciado en la Magia (Mago)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de mago (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
+  "✦ Iniciado en la magia (clérigo)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de clérigo (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
+  "✦ Iniciado en la magia (druida)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de druida (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
+  "✦ Iniciado en la magia (mago)": { desc: "Aprendes dos trucos y un conjuro de nivel 1 de mago (aptitud: Int, Sab o Car). El conjuro está siempre preparado; lo lanzas una vez gratis por descanso largo y también con espacios. Al subir de nivel puedes cambiar uno por otro de la misma lista y nivel. Repetible con otra lista.", asi: null },
   "✦ Matón de taberna": { desc: "Tu ataque sin armas causa 1d4 + mod. Fue contundente y repites los 1 en sus dados de daño. Competencia con armas improvisadas. Una vez por turno, al acertar un ataque sin armas con la acción de Atacar, además de dañar puedes empujar al objetivo 1,5 m.", asi: null },
   "✦ Músico": { desc: "Competencia con tres instrumentos. Al terminar un descanso corto o largo, tocando un instrumento que domines, das inspiración heroica a tantos aliados que te oigan como tu bonificador por competencia.", asi: null },
   "✦ Sanador": { desc: "Con útiles de sanador, como acción de utilizar gastas un uso y tratas a una criatura a 1,5 m: gasta un dado de golpe, lo tiras y recupera el resultado + tu competencia. Repites los 1 en los dados de curación de conjuros y de este rasgo.", asi: null },
@@ -583,7 +583,7 @@ const DATOS_DOTE = {
   "Adepto en Ilusionismo": { desc: "[Trad. no oficial] +1 Int, Sab o Car. Requiere Lanzamiento de conjuros o Magia del pacto. Cuando tienes espacios de un nivel, siempre tienes preparados los conjuros de ese nivel y los inferiores de esta lista: 1 imagen silenciosa; 2 fuerza fantasmal; 3 imagen mayor; 4 terreno alucinatorio; 5 apariencia. Al lanzar con espacio un conjuro de ilusionismo, puedes hacerlo sin componentes (salvo materiales con coste o que se consuman). Las criaturas tienen desventaja en Investigación para descubrir tus ilusiones.", asi: { elige: 1, opciones: ["int", "sab", "car"] } },
   "Adepto en Nigromancia": { desc: "[Trad. no oficial] +1 Int, Sab o Car. Requiere Lanzamiento de conjuros o Magia del pacto. Cuando tienes espacios de un nivel, siempre tienes preparados los conjuros de ese nivel y los inferiores de esta lista: 1 infligir heridas; 2 rayo debilitador; 3 toque vampírico; 4 marchitar; 5 alzar a los muertos. Al lanzar con espacio un conjuro de nigromancia, gastas hasta dos dados de golpe y recuperas lo que saques + el nivel del espacio.", asi: { elige: 1, opciones: ["int", "sab", "car"] } },
   "Adepto en Transmutación": { desc: "[Trad. no oficial] +1 Int, Sab o Car. Requiere Lanzamiento de conjuros o Magia del pacto. Cuando tienes espacios de un nivel, siempre tienes preparados los conjuros de ese nivel y los inferiores de esta lista: 1 salto; 2 trepar cual arácnido; 3 ralentizar; 4 polimorfar; 5 animar objetos. En tu turno, al lanzar con espacio un conjuro de transmutación, tu velocidad aumenta 1,5 m × nivel del espacio hasta el final del turno.", asi: { elige: 1, opciones: ["int", "sab", "car"] } },
-  "Conocedor de la Magia": { desc: "[Trad. no oficial] Requiere Iniciado en la Magia. +1 Int, Sab o Car. Siempre tienes preparados un conjuro de nivel 1 y otro de nivel 2 de la lista de tu Iniciado en la Magia: cada uno una vez gratis por descanso largo, o con espacios. Al subir de nivel puedes cambiar uno.", asi: { elige: 1, opciones: ["int", "sab", "car"] } },
+  "Conocedor de la Magia": { desc: "[Trad. no oficial] Requiere Iniciado en la magia. +1 Int, Sab o Car. Siempre tienes preparados un conjuro de nivel 1 y otro de nivel 2 de la lista de tu Iniciado en la Magia: cada uno una vez gratis por descanso largo, o con espacios. Al subir de nivel puedes cambiar uno.", asi: { elige: 1, opciones: ["int", "sab", "car"] } },
   "Familiar Elemental": { desc: "[Trad. no oficial] Requiere Amigo Familiar. +1 a una característica. Al lanzar encontrar familiar eliges ácido, frío, fuego, relámpago o trueno: el familiar tiene resistencia a ese tipo y, con tu acción adicional (a 36 m) y su reacción, emite un pulso de 1,5 m: salvación de Des (CD 8 + tu mod. de aptitud + competencia) o 2d4 de ese tipo y derribado si es Mediano o menor.", asi: { elige: 1 } },
   "Familiar de Otro Mundo": { desc: "[Trad. no oficial] Requiere Amigo Familiar. +1 a una característica. Al lanzar encontrar familiar, este gana resistencia a necrótico, psíquico, radiante, trueno o veneno (a elegir) y atraviesa criaturas y objetos como terreno difícil.", asi: { elige: 1 } },
   "Familiar Sanador": { desc: "[Trad. no oficial] Requiere Amigo Familiar. +1 a una característica. Con el familiar a 36 m o menos, los aliados en una emanación de 1,5 m a su alrededor tratan los 1 y 2 de los dados de curación como 3.", asi: { elige: 1 } },
@@ -604,17 +604,17 @@ const DATOS_DOTE = {
   "Marca Mayor de Tormenta": { desc: "[Trad. no oficial] Requiere Marca de Tormenta. +1 a una característica. Su intuición pasa a 1d6. Al lanzar gratis ráfaga de viento, ganas velocidad volando de 18 m mientras dure.", asi: { elige: 1 } },
   "Marca Mayor de Protección": { desc: "[Trad. no oficial] Requiere Marca de Protección. +1 a una característica. Su intuición pasa a 1d6. Reacción cuando una criatura ataca a ti o a otra criatura que ves a 9 m: impones desventaja; usos: competencia por descanso largo.", asi: { elige: 1 } },
   "Marca de Dragón Potente": { desc: "[Trad. no oficial] Requiere una marca de dragón. +1 a la característica de lanzamiento de tu marca. Siempre tienes preparados los conjuros de la lista de tu marca. Tienes un espacio extra (nivel igual a la mitad de tu nivel, redondeando arriba, máx. 5) solo para conjuros de tu marca; se recupera con un descanso corto o largo.", asi: null },
-  "Estilo: Combate con Armas a Dos Manos": { desc: "Con un arma cuerpo a cuerpo a dos manos o versátil empuñada con ambas manos, tratas los 1 y 2 de los dados de daño como 3.", asi: null },
-  "Estilo: Combate con Armas Arrojadizas": { desc: "+2 al daño al acertar un ataque a distancia con un arma arrojadiza.", asi: null },
-  "Estilo: Combate con Dos Armas": { desc: "En el ataque extra de la propiedad ligera, sumas tu modificador de característica al daño.", asi: null },
-  "Estilo: Combate sin Armas": { desc: "Tu ataque sin armas causa 1d6 + mod. Fue contundente (1d8 si no empuñas armas ni escudo). Al inicio de cada turno tuyo, 1d4 contundente a una criatura que tengas agarrada.", asi: null },
-  "Estilo: Defensa": { desc: "+1 a la CA mientras lleves armadura ligera, media o pesada.", asi: null },
-  "Estilo: Duelo": { desc: "+2 al daño con un arma cuerpo a cuerpo empuñada en una mano sin otra arma en la otra.", asi: null },
-  "Estilo: Intercepción": { desc: "Con escudo o arma sencilla o marcial, reacción cuando una criatura que ves acierta a otra a 1,5 m de ti: reduces ese daño 1d10 + tu competencia.", asi: null },
-  "Estilo: Lucha a Ciegas": { desc: "Visión ciega 3 m.", asi: null },
-  "Estilo: Protección": { desc: "Con escudo, reacción cuando una criatura que ves ataca a otro objetivo a 1,5 m de ti: ese ataque y los demás contra el objetivo tienen desventaja hasta el inicio de tu siguiente turno, mientras sigas a 1,5 m.", asi: null },
-  "Estilo: Tiro con Arco": { desc: "+2 a las tiradas de ataque con armas a distancia.", asi: null },
-  "Estilo: Guerrero Arcano": { desc: "[Trad. no oficial] Aprendes dos trucos de mago (Int, Sab o Car); al subir de nivel puedes cambiar uno.", asi: null },
+  "Combate con armas a dos manos": { desc: "Con un arma cuerpo a cuerpo a dos manos o versátil empuñada con ambas manos, tratas los 1 y 2 de los dados de daño como 3.", asi: null },
+  "Combate con armas arrojadizas": { desc: "+2 al daño al acertar un ataque a distancia con un arma arrojadiza.", asi: null },
+  "Combate con dos armas": { desc: "En el ataque extra de la propiedad ligera, sumas tu modificador de característica al daño.", asi: null },
+  "Combate sin armas": { desc: "Tu ataque sin armas causa 1d6 + mod. Fue contundente (1d8 si no empuñas armas ni escudo). Al inicio de cada turno tuyo, 1d4 contundente a una criatura que tengas agarrada.", asi: null },
+  "Defensa": { desc: "+1 a la CA mientras lleves armadura ligera, media o pesada.", asi: null },
+  "Duelo": { desc: "+2 al daño con un arma cuerpo a cuerpo empuñada en una mano sin otra arma en la otra.", asi: null },
+  "Intercepción": { desc: "Con escudo o arma sencilla o marcial, reacción cuando una criatura que ves acierta a otra a 1,5 m de ti: reduces ese daño 1d10 + tu competencia.", asi: null },
+  "Lucha a ciegas": { desc: "Visión ciega 3 m.", asi: null },
+  "Protección": { desc: "Con escudo, reacción cuando una criatura que ves ataca a otro objetivo a 1,5 m de ti: ese ataque y los demás contra el objetivo tienen desventaja hasta el inicio de tu siguiente turno, mientras sigas a 1,5 m.", asi: null },
+  "Tiro con arco": { desc: "+2 a las tiradas de ataque con armas a distancia.", asi: null },
+  "Guerrero arcano": { desc: "[Trad. no oficial] Aprendes dos trucos de mago (Int, Sab o Car); al subir de nivel puedes cambiar uno.", asi: null },
   "★ Don de la fortaleza": { desc: "+1 a una característica (máx. 30). +40 PG máximos. Una vez por turno, al recuperar PG, recuperas además tu mod. Con.", asi: { elige: 1 } },
   "★ Don de la habilidad": { desc: "+1 a una característica (máx. 30). Competencia en todas las habilidades y pericia en una.", asi: { elige: 1 } },
   "★ Don de la pericia en combate": { desc: "+1 a una característica (máx. 30). Si fallas una tirada de ataque, puedes convertirla en acierto (una vez por turno).", asi: { elige: 1 } },
@@ -650,7 +650,7 @@ const DATOS_DOTE = {
 // asi: sugerencia (+2/+1) | elegibles: las tres características del trasfondo | habilidades: IDs | dote: dote de origen
 const DATOS_TRASFONDO = {
   // PHB 2024
-  "Acólito": { asi: { sab: 2, int: 1 }, elegibles: ["sab", "int", "car"], habilidades: ["perspicacia", "religion"], herramienta: "Suministros de calígrafo", dote: "✦ Iniciado en la Magia (Clérigo)" },
+  "Acólito": { asi: { sab: 2, int: 1 }, elegibles: ["sab", "int", "car"], habilidades: ["perspicacia", "religion"], herramienta: "Suministros de calígrafo", dote: "✦ Iniciado en la magia (clérigo)" },
   "Animador": { asi: { car: 2, des: 1 }, elegibles: ["car", "des", "fue"], habilidades: ["acrobacia", "actuacion"], herramienta: "Instrumento musical (elige uno)", dote: "✦ Músico" },
   "Artesano": { asi: { int: 2, des: 1 }, elegibles: ["int", "des", "fue"], habilidades: ["investigacion", "persuasion"], herramienta: "Herramientas de artesano (elige un tipo)", dote: "✦ Fabricante" },
   "Campesino": { asi: { con: 2, sab: 1 }, elegibles: ["con", "sab", "fue"], habilidades: ["naturaleza", "trato_animales"], herramienta: "Herramientas de carpintero", dote: "✦ Duro" },
@@ -658,10 +658,10 @@ const DATOS_TRASFONDO = {
   "Comerciante": { asi: { car: 2, int: 1 }, elegibles: ["car", "int", "con"], habilidades: ["persuasion", "trato_animales"], herramienta: "Herramientas de navegante", dote: "✦ Afortunado" },
   "Criminal": { asi: { des: 2, int: 1 }, elegibles: ["des", "int", "con"], habilidades: ["juego_manos", "sigilo"], herramienta: "Herramientas de ladrón", dote: "✦ Alerta" },
   "Ermitaño": { asi: { sab: 2, con: 1 }, elegibles: ["sab", "con", "car"], habilidades: ["medicina", "religion"], herramienta: "Útiles de herborista", dote: "✦ Sanador" },
-  "Erudito": { asi: { int: 2, sab: 1 }, elegibles: ["int", "sab", "con"], habilidades: ["arcanos", "historia"], herramienta: "Suministros de calígrafo", dote: "✦ Iniciado en la Magia (Mago)" },
+  "Erudito": { asi: { int: 2, sab: 1 }, elegibles: ["int", "sab", "con"], habilidades: ["arcanos", "historia"], herramienta: "Suministros de calígrafo", dote: "✦ Iniciado en la magia (mago)" },
   "Escriba": { asi: { int: 2, sab: 1 }, elegibles: ["int", "sab", "des"], habilidades: ["investigacion", "percepcion"], herramienta: "Suministros de calígrafo", dote: "✦ Habilidoso" },
   "Guardia": { asi: { fue: 2, int: 1 }, elegibles: ["fue", "int", "sab"], habilidades: ["atletismo", "percepcion"], herramienta: "Juego (elige un tipo)", dote: "✦ Alerta" },
-  "Guía": { asi: { sab: 2, des: 1 }, elegibles: ["sab", "des", "con"], habilidades: ["sigilo", "supervivencia"], herramienta: "Herramientas de cartógrafo", dote: "✦ Iniciado en la Magia (Druida)" },
+  "Guía": { asi: { sab: 2, des: 1 }, elegibles: ["sab", "des", "con"], habilidades: ["sigilo", "supervivencia"], herramienta: "Herramientas de cartógrafo", dote: "✦ Iniciado en la magia (druida)" },
   "Marinero": { asi: { fue: 2, des: 1 }, elegibles: ["fue", "des", "sab"], habilidades: ["acrobacia", "percepcion"], herramienta: "Herramientas de navegante", dote: "✦ Matón de taberna" },
   "Noble": { asi: { car: 2, int: 1 }, elegibles: ["car", "int", "fue"], habilidades: ["historia", "persuasion"], herramienta: "Juego (elige un tipo)", dote: "✦ Habilidoso" },
   "Soldado": { asi: { fue: 2, con: 1 }, elegibles: ["fue", "con", "des"], habilidades: ["atletismo", "intimidacion"], herramienta: "Juego (elige un tipo)", dote: "✦ Atacante salvaje" },
@@ -680,10 +680,10 @@ const DATOS_TRASFONDO = {
   "Mercenario de los Zhentarim": { asi: { fue: 2, des: 1 }, elegibles: ["fue", "des", "car"], habilidades: ["intimidacion", "percepcion"], herramienta: "Útiles para falsificar", dote: "✦ Rufián de los Zhentarim" },
   "Mercenario del Puño Ardiente": { asi: { fue: 2, con: 1 }, elegibles: ["fue", "con", "car"], habilidades: ["intimidacion", "percepcion"], herramienta: "Herramientas de herrero", dote: "✦ Duro" },
   "Morador de tierras sin magia": { asi: { fue: 2, con: 1 }, elegibles: ["fue", "con", "sab"], habilidades: ["medicina", "supervivencia"], herramienta: "Herramientas de curtidor", dote: "✦ Sanador" },
-  "Peregrino de los Manantiales Lunares": { asi: { con: 2, sab: 1 }, elegibles: ["con", "sab", "car"], habilidades: ["naturaleza", "actuacion"], herramienta: "Suministros de pintor", dote: "✦ Iniciado en la Magia (Druida)" },
+  "Peregrino de los Manantiales Lunares": { asi: { con: 2, sab: 1 }, elegibles: ["con", "sab", "car"], habilidades: ["naturaleza", "actuacion"], herramienta: "Suministros de pintor", dote: "✦ Iniciado en la magia (druida)" },
   "Pescador en hielo": { asi: { fue: 2, des: 1 }, elegibles: ["fue", "des", "con"], habilidades: ["atletismo", "trato_animales"], herramienta: "Herramientas de ebanista", dote: "✦ Alerta" },
   "Sectario del Dragón": { asi: { des: 2, con: 1 }, elegibles: ["des", "con", "int"], habilidades: ["engano", "sigilo"], herramienta: "Suministros de calígrafo", dote: "✦ Iniciado del Culto del Dragón" },
-  "Tocado por un genio": { asi: { des: 2, sab: 1 }, elegibles: ["des", "sab", "car"], habilidades: ["percepcion", "persuasion"], herramienta: "Herramientas de soplador de vidrio", dote: "✦ Iniciado en la Magia (Mago)" },
+  "Tocado por un genio": { asi: { des: 2, sab: 1 }, elegibles: ["des", "sab", "car"], habilidades: ["percepcion", "persuasion"], herramienta: "Herramientas de soplador de vidrio", dote: "✦ Iniciado en la magia (mago)" },
   "Vasallo de la Alianza de los Lores": { asi: { fue: 2, int: 1 }, elegibles: ["fue", "int", "car"], habilidades: ["perspicacia", "persuasion"], herramienta: "Suministros de calígrafo", dote: "✦ Agente de la Alianza de los Lores" },
   // Arcana Unleashed (trad. no oficial)
   "Agente de la Novena Pluma": { asi: { des: 2, int: 1 }, elegibles: ["des", "int", "car"], habilidades: ["arcanos", "juego_manos"], herramienta: "Herramientas de ladrón", dote: "✦ Infiltrado Arcano" },
@@ -718,11 +718,26 @@ const DATOS_TRASFONDO = {
 
 // Nombres antiguos → terminología oficial PHB 2024 ES (para personajes exportados antes del cambio)
 const RENOMBRES = {
+  "Estilo: Combate con Armas a Dos Manos": "Combate con armas a dos manos",
+  "Estilo: Combate con Armas Arrojadizas": "Combate con armas arrojadizas",
+  "Estilo: Combate con Dos Armas": "Combate con dos armas",
+  "Estilo: Combate sin Armas": "Combate sin armas",
+  "Estilo: Defensa": "Defensa",
+  "Estilo: Duelo": "Duelo",
+  "Estilo: Intercepción": "Intercepción",
+  "Estilo: Lucha a Ciegas": "Lucha a ciegas",
+  "Estilo: Protección": "Protección",
+  "Estilo: Tiro con Arco": "Tiro con arco",
+  "Estilo: Guerrero Arcano": "Guerrero arcano",
+  "✦ Iniciado en la Magia (Clérigo)": "✦ Iniciado en la magia (clérigo)",
+  "✦ Iniciado en la Magia (Druida)": "✦ Iniciado en la magia (druida)",
+  "✦ Iniciado en la Magia (Mago)": "✦ Iniciado en la magia (mago)",
+
   "Oleadas de Agotamiento": "Oleadas de Cansancio",
   "✦ Artesano": "✦ Fabricante",
-  "✦ Iniciado en Magia: Clérigo": "✦ Iniciado en la Magia (Clérigo)",
-  "✦ Iniciado en Magia: Druida": "✦ Iniciado en la Magia (Druida)",
-  "✦ Iniciado en Magia: Mago": "✦ Iniciado en la Magia (Mago)",
+  "✦ Iniciado en Magia: Clérigo": "✦ Iniciado en la magia (clérigo)",
+  "✦ Iniciado en Magia: Druida": "✦ Iniciado en la magia (druida)",
+  "✦ Iniciado en Magia: Mago": "✦ Iniciado en la magia (mago)",
   "✦ Pendenciero de Taberna": "✦ Matón de taberna",
   "✦ Robusto": "✦ Duro",
   "Adepto Elemental": "Versado en un elemento",
@@ -744,11 +759,11 @@ const RENOMBRES = {
   "Tocado por el Feérico": "Influencia feérica",
   "Tocado por las Sombras": "Influencia sombría",
   "Velocista": "Veloz",
-  "Estilo: Arquería": "Estilo: Tiro con Arco",
-  "Estilo: Combate a Ciegas": "Estilo: Lucha a Ciegas",
-  "Estilo: Lucha con Armas Grandes": "Estilo: Combate con Armas a Dos Manos",
-  "Estilo: Armas Arrojadizas": "Estilo: Combate con Armas Arrojadizas",
-  "Estilo: Lucha con Dos Armas": "Estilo: Combate con Dos Armas",
+  "Estilo: Arquería": "Tiro con arco",
+  "Estilo: Combate a Ciegas": "Lucha a ciegas",
+  "Estilo: Lucha con Armas Grandes": "Combate con armas a dos manos",
+  "Estilo: Armas Arrojadizas": "Combate con armas arrojadizas",
+  "Estilo: Lucha con Dos Armas": "Combate con dos armas",
   "★ Don: Valor en Combate": "★ Don de la pericia en combate",
   "★ Don: Viaje Dimensional": "★ Don del viaje dimensional",
   "★ Don: Resistencia a Energía": "★ Don de la resistencia a energías",
@@ -1154,19 +1169,19 @@ const calcAtaque = (c, a) => {
   const comp = a.comp === "si" ? true : a.comp === "no" ? false : competenteConArma(c, w);
   const magia = Number(a.magico) || 0;
   let bono = mod + (comp ? prof : 0) + magia + (Number(a.extraAtk) || 0);
-  if (distancia && tieneDote(c, "Estilo: Tiro con Arco")) { bono += 2; notas.push("Tiro con arco +2"); }
+  if (distancia && tieneDote(c, "Tiro con arco")) { bono += 2; notas.push("Tiro con arco +2"); }
   // Dado de daño
   let [dado, ...tipoD] = (w.dano || "").split(" ");
   const versatil = /versátil \((\d+d\d+)\)/.exec(props);
   if (versatil && a.dosManos) dado = versatil[1];
-  if (w === ATAQUE_SIN_ARMAS && tieneDote(c, "Estilo: Combate sin Armas")) { dado = a.dosManos ? "1d8" : "1d6"; notas.push("Combate sin armas"); }
+  if (w === ATAQUE_SIN_ARMAS && tieneDote(c, "Combate sin armas")) { dado = a.dosManos ? "1d8" : "1d6"; notas.push("Combate sin armas"); }
   if (armaMonje) {
     const da = nvMonje >= 17 ? "1d12" : nvMonje >= 11 ? "1d10" : nvMonje >= 5 ? "1d8" : "1d6";
     if (dadoMedia(da) > dadoMedia(dado)) { dado = da; notas.push("Artes marciales"); }
   }
   let dmod = mod + magia + (Number(a.extraDano) || 0);
-  if (!distancia && !lanzada && !/a dos manos/.test(props) && !a.dosManos && w !== ATAQUE_SIN_ARMAS && tieneDote(c, "Estilo: Duelo")) { dmod += 2; notas.push("Duelo +2"); }
-  if (lanzada && tieneDote(c, "Estilo: Combate con Armas Arrojadizas")) { dmod += 2; notas.push("Armas arrojadizas +2"); }
+  if (!distancia && !lanzada && !/a dos manos/.test(props) && !a.dosManos && w !== ATAQUE_SIN_ARMAS && tieneDote(c, "Duelo")) { dmod += 2; notas.push("Duelo +2"); }
+  if (lanzada && tieneDote(c, "Combate con armas arrojadizas")) { dmod += 2; notas.push("Armas arrojadizas +2"); }
   if (c.enFuria && attr === "fue" && nivelEn(c, "Bárbaro") > 0) {
     const nb = nivelEn(c, "Bárbaro"), f = nb >= 16 ? 4 : nb >= 9 ? 3 : 2;
     dmod += f; notas.push(`Furia +${f}`);
@@ -1292,7 +1307,8 @@ const generarPDFDirecto = async (html, archivo) => {
 // Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
 // esa dote u otra para la que cumplas los requisitos. Don épico (nivel 19): un don épico u otra dote.
 // Estilo de combate (Guerrero 1, Paladín 2, Explorador 2; Campeón 7): una dote de estilo de combate.
-const catDote = n => !n ? "" : n.startsWith("✦") ? "origen" : n.startsWith("★") ? "don" : n.startsWith("Estilo:") ? "estilo" : "general";
+const ESTILOS_COMBATE = new Set(["Combate con armas a dos manos","Combate con armas arrojadizas","Combate con dos armas","Combate sin armas","Defensa","Duelo","Intercepción","Lucha a ciegas","Protección","Tiro con arco","Guerrero arcano"]);
+const catDote = n => !n ? "" : n.startsWith("✦") ? "origen" : n.startsWith("★") ? "don" : ESTILOS_COMBATE.has(n) ? "estilo" : "general";
 const CAT_NOMBRE = { origen: "origen", general: "general", estilo: "estilo de combate", don: "don épico" };
 const ranurasDotes = c => {
   const r = [];
@@ -3729,7 +3745,7 @@ function TabCombate({ char, u }) {
               </datalist>
             ))}
             <div style={{ marginTop: 10, fontSize: 11, color: P.textDim }}>
-              ✦ Origen · sin marca = General · «Estilo:» = Estilo de combate · ★ Don épico (niv. 19+)
+              ✦ Origen · sin marca = General · dotes de estilo de combate = Estilo de combate · ★ Don épico (niv. 19+)
             </div>
           </>);
         })()}
