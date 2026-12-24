@@ -2732,7 +2732,7 @@ const mkChar = () => ({
   ataques: [],
   monedas: { pp: 0, po: 0, pe: 0, pa: 0, pc: 0 },
   armas: [], armaduras: [],
-  equipo: "", proficiencias: "", lenguas: "", rasgosEspeciales: "", herrElegidas: {},
+  equipo: "", proficiencias: "", lenguas: "", rasgosEspeciales: "", herrElegidas: {}, idiomasElegidos: {},
   conjAttr: "", cdConjuro: "", bonusAtaqueConjuro: "", conjAuto: "",
   conjuros: [],
   ranuras: Object.fromEntries([1,2,3,4,5,6,7,8,9].map(n => [n, { max: 0, usadas: 0 }])),
@@ -2768,6 +2768,20 @@ const herrHuecos = c => {
     if (e) for (let k = 0; k < e[0]; k++) h.push({ id: `${p.clase}-${i === 0 ? "ini" : "mul"}-${k}`, origen: p.clase, tipo: e[1] });
   });
   return h;
+};
+// Idiomas (PHB 2024): común + 2 estándar a elegir; Pícaro (jerga de ladrones + 1), Druida (druídico), Explorador nivel 2+ (2 más)
+const IDIOMAS_ESTANDAR = ["Dracónico", "Elfo", "Enano", "Gigante", "Gnomo", "Goblin", "Lenguaje de signos común", "Mediano", "Orco"];
+const IDIOMAS_INUSUALES = ["Abisal", "Celestial", "Druídico", "Habla de las profundidades", "Infernal", "Infracomún", "Jerga de ladrones", "Primordial", "Silvano"];
+const idiomasInfo = c => {
+  const fijos = ["Común"], huecos = [{ id: "base-0", origen: "origen", est: true }, { id: "base-1", origen: "origen", est: true }];
+  c.progresion.filter(p => p.clase).forEach((p, i) => {
+    if (p.clase === "Druida" && i === 0) fijos.push("Druídico");
+    if (p.clase === "Pícaro" && i === 0) { fijos.push("Jerga de ladrones"); huecos.push({ id: "pic-0", origen: "Pícaro", est: false }); }
+    if (p.clase === "Explorador" && p.niveles >= 2) for (let k = 0; k < 2; k++) huecos.push({ id: `exp-${k}`, origen: "Explorador", est: false });
+  });
+  const eleg = c.idiomasElegidos || {};
+  const elegidos = huecos.map(h => eleg[h.id]).filter(Boolean);
+  return { fijos, huecos, eleg, lista: [...new Set([...fijos, ...elegidos])] };
 };
 const herramientasAuto = c => {
   const cl = c.progresion.filter(p => p.clase);
@@ -3255,6 +3269,35 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
           </div>
         )}
       </Card>
+
+      {/* Idiomas */}
+      {(() => {
+        const info = idiomasInfo(char);
+        const hechos = info.huecos.filter(h => info.eleg[h.id]).length;
+        return (
+          <Card>
+            <SecTitle>Idiomas</SecTitle>
+            <div style={{ fontSize: 12, color: P.textDim, marginBottom: 6 }}>
+              Automáticos: <span style={{ color: P.goldLt }}>{info.fijos.join(", ")}</span>
+              <span style={{ marginLeft: 10, color: hechos >= info.huecos.length ? "#7fc47f" : P.textDim }}>
+                · A elegir: {hechos}/{info.huecos.length}{hechos >= info.huecos.length ? " ✓" : ""}
+              </span>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              {info.huecos.map(h => {
+                const usados = [...info.fijos, ...Object.entries(info.eleg).filter(([k]) => k !== h.id).map(([, v]) => v)];
+                const ops = (h.est ? IDIOMAS_ESTANDAR : [...IDIOMAS_ESTANDAR, ...IDIOMAS_INUSUALES]).filter(o => !usados.includes(o));
+                return (
+                  <Field key={h.id} label={`Idioma (${h.origen})`}>
+                    <Sel value={info.eleg[h.id] || ""} placeholder="— elige —" options={ops}
+                      onChange={v => u("idiomasElegidos", { ...info.eleg, [h.id]: v })} />
+                  </Field>
+                );
+              })}
+            </div>
+          </Card>
+        );
+      })()}
 
       <Card>
         <SecTitle>Información del Jugador</SecTitle>
@@ -5441,7 +5484,7 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
   <!-- ASPECTO, HISTORIA, IDIOMAS, EQUIPO, MONEDAS -->
   ${abBox(esc([[["Edad",char.edad],["Altura",char.altura],["Peso",char.peso],["Ojos",char.ojos],["Cabello",char.cabello],["Piel",char.piel]].filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(" · "), char.apariencia].filter(Boolean).join("\n")), 414, 34, 172, 63)}
   ${abBox([["Rasgo de personalidad",char.rasgoPersonalidad],["Ideal",char.ideal],["Vínculo",char.vinculo],["Defecto",char.defecto]].filter(([,v])=>v).map(([k,v])=>`<b>${k}.</b> ${esc(v)}`).concat(char.historia?[esc(char.historia)]:[]).join("\n"), 414, 140, 172, 136)}
-  ${abBox(esc((char.lenguas||"").split(/\n/).map(l=>l.trim()).filter(Boolean).join(" · ")), 414, 343, 172, 31)}
+  ${abBox(esc([...idiomasInfo(char).lista, ...(char.lenguas||"").split(/\n/).map(l=>l.trim()).filter(Boolean)].join(" · ")), 414, 343, 172, 31)}
   ${abBox(esc([...(char.armas||[]).map(a=>a.nombre||a.arma||""), ...(char.armaduras||[]).map(a=>(a.nombre||"")+(a.equipada?" (equipada)":"")), ...(char.equipo||"").split(/\n/)].map(l=>l.trim()).filter(Boolean).join("\n")), 414, 411, 172, 175)}
   ${[["pc",428],["pa",464],["pe",499.5],["po",535],["pp",570]].map(([k,x]) => char.monedas?.[k] ? abC(String(char.monedas[k]), x, 713.5, {fs:9, bold:true}) : "").join("")}
 </div>
