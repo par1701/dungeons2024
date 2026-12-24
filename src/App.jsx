@@ -1357,6 +1357,17 @@ const nivelLanzador = (progresion) => {
   return ent.reduce((t, e) => t + (e.tipo === "completo" ? e.n : e.tipo === "mitad" ? Math.ceil(e.n / 2)
     : sola ? Math.ceil(e.n / 3) : Math.floor(e.n / 3)), 0);
 };
+// Aptitud mágica por clase (PHB 2024) y valores derivados
+const APTITUD_CLASE = { Bardo: "Carisma", Brujo: "Carisma", Hechicero: "Carisma", Paladín: "Carisma",
+  Clérigo: "Sabiduría", Druida: "Sabiduría", Explorador: "Sabiduría", Mago: "Inteligencia", Artífice: "Inteligencia" };
+const aptitudFila = f => APTITUD_CLASE[f.clase] || SUBCLASE_TERCIO[f.subclase]?.aptitud || "";
+const valoresLanzamiento = (c, f) => {
+  const nombre = aptitudFila(f);
+  const attr = ATTRS.find(k => ATTR_NOMBRE[k] === nombre);
+  if (!attr) return null;
+  const mod = calcMod(c[attr]), prof = calcProf(nivelTotal(c.progresion));
+  return { nombre, mod, cd: 8 + mod + prof, ataque: mod + prof };
+};
 // Cálculo completo del personaje
 const calcularLanzamiento = (char) => {
   const filas = [];
@@ -2715,7 +2726,7 @@ const mkChar = () => ({
   monedas: { pp: 0, po: 0, pe: 0, pa: 0, pc: 0 },
   armas: [], armaduras: [],
   equipo: "", proficiencias: "", lenguas: "", rasgosEspeciales: "", herrElegidas: {},
-  conjAttr: "", cdConjuro: "", bonusAtaqueConjuro: "",
+  conjAttr: "", cdConjuro: "", bonusAtaqueConjuro: "", conjAuto: "",
   conjuros: [],
   ranuras: Object.fromEntries([1,2,3,4,5,6,7,8,9].map(n => [n, { max: 0, usadas: 0 }])),
   rasgoPersonalidad: "", ideal: "", vinculo: "", defecto: "",
@@ -4032,6 +4043,13 @@ function TabConjuros({ char, u }) {
     }
     u("ranuras", nuevas); u("espaciosAuto", sigEsp);
   }, [sigEsp]);
+  const valFilas = calc.filas.map(f => valoresLanzamiento(char, f));
+  const vPrin = valFilas.find(Boolean);
+  const sigConj = vPrin ? `${vPrin.nombre}|${vPrin.cd}|${vPrin.ataque}` : "";
+  useEffect(() => {
+    if (!vPrin || char.conjAuto === sigConj) return;
+    u("conjAttr", vPrin.nombre); u("cdConjuro", vPrin.cd); u("bonusAtaqueConjuro", fmtBono(vPrin.ataque)); u("conjAuto", sigConj);
+  }, [sigConj]);
   const totTrucos = calc.filas.reduce((t, f) => t + f.trucos, 0);
   const totPrep   = calc.filas.reduce((t, f) => t + f.preparados, 0);
   const enHojaTrucos = char.conjuros.filter(c => c.v === 0).length;
@@ -4066,6 +4084,7 @@ function TabConjuros({ char, u }) {
                   {f.libro > 0 && <span>Libro de conjuros: <b style={{ color: P.goldLt }}>{f.libro}</b> (6 + 2 por nivel)</span>}
                   {f.invocaciones > 0 && <span>Invocaciones: <b style={{ color: P.goldLt }}>{f.invocaciones}</b></span>}
                   {f.pacto && f.pacto.n > 0 && <span>Espacios de pacto: <b style={{ color: P.goldLt }}>{f.pacto.n}</b> de nivel {f.pacto.nivel}</span>}
+                  {valFilas[i] && <span>{valFilas[i].nombre}: CD <b style={{ color: P.goldLt }}>{valFilas[i].cd}</b> · ataque <b style={{ color: P.goldLt }}>{fmtBono(valFilas[i].ataque)}</b></span>}
                 </div>
               </div>
             ))}
@@ -4089,6 +4108,9 @@ function TabConjuros({ char, u }) {
       {/* ── Aptitud de conjuración ── */}
       <Card>
         <SecTitle>Aptitud mágica</SecTitle>
+        {vPrin && <div style={{ fontSize: 11, color: P.textDim, marginBottom: 6 }}>
+          Calculado: {vPrin.nombre} ({fmtBono(vPrin.mod)}) · CD = 8 + mod. + competencia · ataque = mod. + competencia. Se actualiza solo al cambiar características, nivel o clase; con varias clases lanzadoras usa la primera (cada una se detalla arriba). Puedes ajustarlo a mano.
+        </div>}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
           <Field label="Característica de conjuración">
             <Sel value={char.conjAttr} onChange={v => u("conjAttr", v)}
