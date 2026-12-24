@@ -3113,6 +3113,40 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
                   </div>
                 );
               })()}
+
+              {/* Herramientas concedidas por la clase */}
+              {p.clase && (() => {
+                const ie = char.progresion.filter(q => q.clase).indexOf(p);
+                const fija = (ie === 0 ? HERR_CLASE_INI : HERR_CLASE_MUL)[p.clase];
+                const huecos = herrHuecos(char).filter(x => x.origen === p.clase);
+                if (!fija && huecos.length === 0) return null;
+                const eleg = char.herrElegidas || {};
+                const hechas = huecos.filter(x => eleg[x.id]).length;
+                return (
+                  <div style={{ background: P.surface, border: `1px solid ${P.borderDim}`, borderRadius: 4,
+                    padding: "8px 10px", fontSize: 12, marginTop: 6 }}>
+                    <div style={{ marginBottom: huecos.length ? 6 : 0, color: P.textDim }}>
+                      <span style={{ color: P.gold }}>✦ Herramientas de {p.clase.toLowerCase()}: </span>
+                      {fija && <span>{fija} (automático)</span>}
+                      {huecos.length > 0 && (
+                        <span style={{ marginLeft: fija ? 10 : 0, color: hechas >= huecos.length ? "#7fc47f" : P.textDim }}>
+                          {hechas}/{huecos.length}{hechas >= huecos.length ? " ✓" : " (elige)"}
+                        </span>
+                      )}
+                    </div>
+                    {huecos.map(x => {
+                      const usadas = Object.entries(eleg).filter(([k]) => k !== x.id).map(([, v]) => v);
+                      return (
+                        <Field key={x.id} label={HERR_TIPO_TXT[x.tipo]}>
+                          <Sel value={eleg[x.id] || ""} placeholder="— elige —"
+                            options={HERR_OPCIONES[x.tipo].filter(o => !usadas.includes(o))}
+                            onChange={v => u("herrElegidas", { ...eleg, [x.id]: v })} />
+                        </Field>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
