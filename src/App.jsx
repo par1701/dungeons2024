@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 // ─── Datos del sistema ────────────────────────────────────────────────────────
 
@@ -1302,6 +1302,85 @@ const generarPDFDirecto = async (html, archivo) => {
     aviso.remove();
   }
 };
+
+
+// ─── Lanzamiento de conjuros: trucos, preparados y espacios según clase y nivel ───
+const _normT = x => (x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+// Columnas de las filas "Tabla —" de la clase, acumuladas hasta un nivel
+const columnasTabla = (clase, nivel) => {
+  const rasgos = RASGOS_CLASE[clase] || {}, cols = {};
+  for (let n = 1; n <= nivel; n++)
+    for (const r of (rasgos[n] || [])) {
+      if (!r.startsWith("Tabla — ")) continue;
+      for (const parte of r.slice(8).split(" | ")) {
+        const m = parte.match(/^(.+?): (.+)$/);
+        if (m) cols[_normT(m[1])] = m[2];
+      }
+    }
+  return cols;
+};
+const _num = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : 0; };
+// Tabla de espacios de conjuro por nivel de lanzador (PHB 2024: multiclase y lanzadores completos)
+const ESPACIOS_LANZADOR = [null,
+  [2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],
+  [4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],
+  [4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+// Lanzadores: tipo completo (1), mitad (redondeo arriba), tercio (subclase, redondeo abajo) o pacto
+const TIPO_LANZADOR = { Bardo:"completo", Clérigo:"completo", Druida:"completo", Hechicero:"completo", Mago:"completo",
+  Paladín:"mitad", Explorador:"mitad", Artífice:"mitad", Brujo:"pacto" };
+const SUBCLASE_TERCIO = {
+  "✦ Caballero Arcano":  { lista:"Mago", truco:[2,10], aptitud:"Inteligencia" },
+  "✦ Embaucador Arcano": { lista:"Mago", truco:[2,10], aptitud:"Inteligencia" },
+  "Guerrero de las Artes Místicas": { lista:"Hechicero", truco:[2,10], aptitud:"Sabiduría" },
+};
+const PREPARADOS_TERCIO = [0,0,0,3,4,4,4,5,6,6,7,8,8,9,10,10,11,11,11,12,13];
+// Resumen de lanzamiento de un nivel concreto de una entrada de la progresión
+const lanzamientoEntrada = (p, nivel) => {
+  const tipo = TIPO_LANZADOR[p.clase];
+  if (tipo) {
+    const c = columnasTabla(p.clase, nivel);
+    return { tipo, trucos: _num(c["trucos"]), preparados: _num(c["conjuros preparados"]),
+      pacto: tipo === "pacto" ? { n: _num(c["espacios de conjuro"]), nivel: _num(c["nivel de los espacios"]) } : null,
+      invocaciones: _num(c["invocaciones sobrenaturales"]) };
+  }
+  const t = SUBCLASE_TERCIO[p.subclase];
+  if (t && nivel >= 3) return { tipo: "tercio", trucos: t.truco[0] + (nivel >= t.truco[1] ? 1 : 0), preparados: PREPARADOS_TERCIO[nivel] || 0, pacto: null, invocaciones: 0 };
+  return null;
+};
+const nivelLanzador = (progresion) => {
+  const ent = progresion.filter(p => p.clase).map(p => {
+    const tipo = TIPO_LANZADOR[p.clase] || (SUBCLASE_TERCIO[p.subclase] && p.niveles >= 3 ? "tercio" : null);
+    return { tipo, n: p.niveles || 0 };
+  }).filter(e => e.tipo && e.tipo !== "pacto");
+  // Con una sola clase lanzadora se usa su propia tabla (el tercio redondea hacia arriba); en multiclase, hacia abajo
+  const sola = ent.length === 1;
+  return ent.reduce((t, e) => t + (e.tipo === "completo" ? e.n : e.tipo === "mitad" ? Math.ceil(e.n / 2)
+    : sola ? Math.ceil(e.n / 3) : Math.floor(e.n / 3)), 0);
+};
+// Cálculo completo del personaje
+const calcularLanzamiento = (char) => {
+  const filas = [];
+  for (const p of char.progresion.filter(p => p.clase)) {
+    const nv = p.niveles || 0;
+    const ahora = lanzamientoEntrada(p, nv); if (!ahora) continue;
+    const antes = nv > 1 ? lanzamientoEntrada(p, nv - 1) : null;
+    const t3 = SUBCLASE_TERCIO[p.subclase];
+    filas.push({ clase: p.clase, subclase: p.subclase, niveles: nv, lista: t3 ? t3.lista : p.clase,
+      ...ahora,
+      nuevosTrucos: Math.max(0, ahora.trucos - (antes?.trucos || 0)),
+      nuevosPrep: Math.max(0, ahora.preparados - (antes?.preparados || 0)),
+      libro: p.clase === "Mago" ? 6 + 2 * (nv - 1) : 0 });
+  }
+  const nl = nivelLanzador(char.progresion);
+  const espacios = nl > 0 ? ESPACIOS_LANZADOR[Math.min(20, nl)] : [];
+  const pacto = filas.find(f => f.pacto && f.pacto.n);
+  return { filas, nl, espacios, pacto: pacto ? pacto.pacto : null };
+};
+
+// ─── Pericia (expertise) que conceden las clases: [nivel, cantidad] ───
+const PERICIA_CLASE = { Bardo: [[2,2],[9,2]], Pícaro: [[1,2],[6,2]], Explorador: [[2,1],[9,2]], Mago: [[2,1]] };
+const PERICIA_RESTRINGIDA = { Mago: ["arcanos","historia","investigacion","medicina","naturaleza","religion"] };
+const hueco_pericias = (clase, nivel) => (PERICIA_CLASE[clase] || []).reduce((t, [n, k]) => t + (nivel >= n ? k : 0), 0);
 
 // ─── Dotes: cuántas y de qué categoría según las reglas de 2024 ──────────────
 // Origen: trasfondo (nivel 1) y Humano (Versátil). Mejora de característica (niveles de clase):
@@ -2616,7 +2695,7 @@ const mkChar = () => ({
   nombre: "", jugador: "", especie: "",
   progresion: [{ clase: "", subclase: "", niveles: 1 }],
   trasfondo: "", xp: 0, alineamiento: "", divinidad: "", inspiracion: false,
-  trasfondoAplicado: "", asiAplicado: {}, profClases: {},
+  trasfondoAplicado: "", asiAplicado: {}, profClases: {}, pericClases: {}, espaciosAuto: "",
   asiElegido: { dos: "", uno: "" },   // característica elegida para +2 y +1 del trasfondo
   fue: 10, des: 10, con: 10, int: 10, sab: 10, car: 10,   // puntuación final (se recalcula, ver recalcCaracteristicas)
   metodoCar: "libre",                      // libre | estandar | tiradas | puntos
@@ -2856,7 +2935,7 @@ const btnSmall = {
   flexShrink: 0,
 };
 
-function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab }) {
+function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab, handlePericia }) {
   const datosT = DATOS_TRASFONDO[char.trasfondo];
   const nTotal = nivelTotal(char.progresion);
   const prof   = calcProf(nTotal);
@@ -2997,6 +3076,43 @@ function TabBasico({ char, u, un, handleTrasfondo, handleAsiTrasfondo, handlePro
                   </div>
                 </div>
               )}
+
+              {/* Pericia concedida por la clase */}
+              {p.clase && hueco_pericias(p.clase, p.niveles) > 0 && (() => {
+                const cupo = hueco_pericias(p.clase, p.niveles);
+                const elegidas = (char.pericClases || {})[p.clase] || [];
+                const permitidas = PERICIA_RESTRINGIDA[p.clase];
+                const cand = HABS.filter(h => (!permitidas || permitidas.includes(h.id)) && (char.hab[h.id] || elegidas.includes(h.id)));
+                return (
+                  <div style={{ background: P.surface, border: `1px solid ${P.borderDim}`, borderRadius: 4,
+                    padding: "8px 10px", fontSize: 12, marginTop: 6 }}>
+                    <div style={{ marginBottom: 6, color: P.textDim }}>
+                      <span style={{ color: P.gold }}>✦ Pericia de {p.clase.toLowerCase()}: </span>
+                      <span style={{ color: elegidas.length >= cupo ? "#7fc47f" : P.textDim }}>
+                        {elegidas.length}/{cupo}{elegidas.length >= cupo ? " ✓" : " (elige entre tus competencias)"}
+                      </span>
+                    </div>
+                    {cand.length === 0 && <div style={{ color: P.textDim }}>Elige antes las competencias en habilidades.</div>}
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+                      {cand.map(h => {
+                        const checked = elegidas.includes(h.id);
+                        const otra = !checked && char.exp[h.id];
+                        const bloqueado = otra || (!checked && elegidas.length >= cupo);
+                        return (
+                          <label key={h.id} style={{ display: "flex", alignItems: "center", gap: 5,
+                            cursor: bloqueado ? "not-allowed" : "pointer", opacity: bloqueado ? 0.35 : 1,
+                            color: checked ? P.goldLt : P.text }}>
+                            <input type="checkbox" checked={checked} disabled={bloqueado}
+                              onChange={e => handlePericia(p.clase, h.id, e.target.checked)}
+                              style={{ accentColor: P.gold, cursor: "pointer" }} />
+                            {h.nombre}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           );
         })}
@@ -3865,6 +3981,29 @@ function TabConjuros({ char, u }) {
     j === i ? { ...c, preparado: !c.preparado } : c
   ));
 
+  // Cálculo de trucos, conjuros y espacios según clases y niveles
+  const calc = calcularLanzamiento(char);
+  const espaciosCalc = (() => {
+    const m = {}; calc.espacios.forEach((n, i) => { m[i + 1] = n; });
+    if (calc.pacto) m[calc.pacto.nivel] = (m[calc.pacto.nivel] || 0) + calc.pacto.n;
+    return m;
+  })();
+  const sigEsp = JSON.stringify(espaciosCalc);
+  useEffect(() => {
+    if (Object.keys(espaciosCalc).length === 0 || char.espaciosAuto === sigEsp) return;
+    const nuevas = {};
+    for (let n = 1; n <= 9; n++) {
+      const max = espaciosCalc[n] || 0, ant = char.ranuras[n] || { max: 0, usadas: 0 };
+      nuevas[n] = { max, usadas: Math.min(ant.usadas, max) };
+    }
+    u("ranuras", nuevas); u("espaciosAuto", sigEsp);
+  }, [sigEsp]);
+  const totTrucos = calc.filas.reduce((t, f) => t + f.trucos, 0);
+  const totPrep   = calc.filas.reduce((t, f) => t + f.preparados, 0);
+  const enHojaTrucos = char.conjuros.filter(c => c.v === 0).length;
+  const enHojaConj   = char.conjuros.filter(c => c.v > 0).length;
+  const colorCont = (tengo, deberia) => tengo === deberia ? "#7fc47f" : tengo > deberia ? P.crimsonLt : P.goldLt;
+
   // Agrupar por nivel para mostrar
   const porNivel = Array.from({ length: 10 }, (_, n) =>
     char.conjuros.filter(c => c.v === n)
@@ -3876,6 +4015,42 @@ function TabConjuros({ char, u }) {
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
+
+      {/* ── Lanzamiento de conjuros calculado ── */}
+      {calc.filas.length > 0 && (
+        <Card>
+          <SecTitle>Lanzamiento de conjuros</SecTitle>
+          <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
+            {calc.filas.map((f, i) => (
+              <div key={i} style={{ background: P.surface, border: `1px solid ${P.borderDim}`, borderRadius: 4, padding: "8px 10px" }}>
+                <div style={{ color: P.gold, fontFamily: "Cinzel, serif", fontSize: 12, marginBottom: 4 }}>
+                  {f.clase}{f.subclase && f.tipo === "tercio" ? ` (${f.subclase.replace("✦ ", "")})` : ""} · nivel {f.niveles} · lista de {f.lista.toLowerCase()}
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 18px" }}>
+                  <span>Trucos conocidos: <b style={{ color: P.goldLt }}>{f.trucos}</b>{f.nuevosTrucos > 0 && <span style={{ color: "#7fc47f" }}> (+{f.nuevosTrucos} este nivel)</span>}</span>
+                  <span>Conjuros preparados: <b style={{ color: P.goldLt }}>{f.preparados}</b>{f.nuevosPrep > 0 && <span style={{ color: "#7fc47f" }}> (+{f.nuevosPrep} este nivel)</span>}</span>
+                  {f.libro > 0 && <span>Libro de conjuros: <b style={{ color: P.goldLt }}>{f.libro}</b> (6 + 2 por nivel)</span>}
+                  {f.invocaciones > 0 && <span>Invocaciones: <b style={{ color: P.goldLt }}>{f.invocaciones}</b></span>}
+                  {f.pacto && f.pacto.n > 0 && <span>Espacios de pacto: <b style={{ color: P.goldLt }}>{f.pacto.n}</b> de nivel {f.pacto.nivel}</span>}
+                </div>
+              </div>
+            ))}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 18px", color: P.textDim }}>
+              <span>En la hoja: trucos <b style={{ color: colorCont(enHojaTrucos, totTrucos) }}>{enHojaTrucos}/{totTrucos}</b></span>
+              <span>conjuros <b style={{ color: colorCont(enHojaConj, totPrep) }}>{enHojaConj}/{totPrep}</b></span>
+              {calc.nl > 0 && <span>Nivel de lanzador (multiclase): <b style={{ color: P.goldLt }}>{calc.nl}</b></span>}
+            </div>
+            <div style={{ color: P.textDim }}>
+              Espacios por nivel: {Object.keys(espaciosCalc).length
+                ? Object.entries(espaciosCalc).map(([n, k]) => `${n}.º ×${k}`).join(" · ") : "—"}
+              {calc.pacto && calc.espacios.length > 0 ? " (incluye los de pacto)" : ""}
+            </div>
+            <div style={{ fontSize: 11, color: P.textDim }}>
+              Los espacios se actualizan solos al cambiar de nivel o clase; puedes ajustarlos a mano abajo, y añadir conjuros extra (dotes, objetos, especie…) sin límite.
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* ── Aptitud de conjuración ── */}
       <Card>
@@ -4463,6 +4638,11 @@ export default function DnDCreator() {
         }
         delete next.profClases[viejaClase];
       }
+      if (viejaClase && (c.pericClases || {})[viejaClase]) {
+        next.exp = { ...c.exp };
+        for (const h of c.pericClases[viejaClase]) next.exp[h] = false;
+        next.pericClases = { ...c.pericClases }; delete next.pericClases[viejaClase];
+      }
 
       next.progresion = c.progresion.map((p, idx) =>
         idx === i ? { ...p, clase: nuevaClase, subclase: "" } : p
@@ -4495,6 +4675,21 @@ export default function DnDCreator() {
           ...c.profClases,
           [clase]: { ...(c.profClases[clase] || {}), hab: nuevaHab },
         },
+      };
+    });
+  };
+
+  // Pericia (expertise) concedida por la clase: se elige entre habilidades con competencia
+  const handlePericia = (clase, habId, checked) => {
+    const nivel = char.progresion.filter(p => p.clase === clase).reduce((t, p) => t + p.niveles, 0);
+    const cupo = hueco_pericias(clase, nivel);
+    setChar(c => {
+      const actual = (c.pericClases || {})[clase] || [];
+      if (checked && actual.length >= cupo && !actual.includes(habId)) return c;
+      return {
+        ...c,
+        exp: { ...c.exp, [habId]: checked },
+        pericClases: { ...(c.pericClases || {}), [clase]: checked ? [...actual.filter(h => h !== habId), habId] : actual.filter(h => h !== habId) },
       };
     });
   };
@@ -5213,7 +5408,7 @@ ${conjurosTxt ? `<div class="txt-h1" style="margin-top:3mm">Conjuros</div>${conj
     });
   };
 
-  const tabProps = { char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab };
+  const tabProps = { char, u, un, handleTrasfondo, handleAsiTrasfondo, handleProgClase, handleProgHab, handlePericia };
 
   return (
     <div style={{ background: P.bg, minHeight: "100vh", color: P.text,
