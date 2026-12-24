@@ -2952,6 +2952,9 @@ const habValor = (char, h) => {
 };
 
 // CA: la escrita a mano manda; si no, se calcula con la armadura y el escudo equipados (PHB 2024)
+// Conjuros ordenados por nivel (trucos primero) y, dentro de cada nivel, alfabéticamente
+const ordenarConjuros = lista => [...(lista || [])].sort((a, b) =>
+  (a.v ?? 0) - (b.v ?? 0) || String(a.nombre).localeCompare(String(b.nombre), "es", { sensitivity: "base" }));
 const calcCAAuto = char => {
   const mDes = calcMod(char.des), arms = (char.armaduras || []).filter(a => a.equipada);
   const arm = arms.find(a => a.tipo !== "Escudo"), esc = arms.find(a => a.tipo === "Escudo");
@@ -4131,7 +4134,7 @@ function TabConjuros({ char, u }) {
 
   // Agrupar por nivel para mostrar
   const porNivel = Array.from({ length: 10 }, (_, n) =>
-    char.conjuros.filter(c => c.v === n)
+    ordenarConjuros(char.conjuros).filter(c => c.v === n)
   );
 
   const setR = (n, k, v) => u("ranuras", {
@@ -5023,7 +5026,7 @@ export default function DnDCreator() {
     }).filter(Boolean).join("") || `<tr><td colspan="4" style="color:#aaa;font-style:italic;text-align:center">Sin espacios de conjuro</td></tr>`;
 
     // ── Lista de conjuros (pg2) ───────────────────────────────────────────────
-    const todosConj = char.conjuros; // {v, nombre, preparado}
+    const todosConj = ordenarConjuros(char.conjuros); // {v, nombre, preparado}
     const conjFilas = todosConj.map(c => {
       const datos = CONJUROS_DB.find(x => x.nombre === c.nombre) || {};
       const conc = (datos.dur||"").includes("Conc") ? "◆" : "◇";
@@ -5130,7 +5133,7 @@ export default function DnDCreator() {
       const flags = [(d.dur||"").includes("Conc")?"Concentración":null, d.ritual?"Ritual":null].filter(Boolean).join(", ");
       return `<div class="txt-blk">
         <div class="txt-tit">${esc(d.nombre)}${c.preparado?" ◆":""}</div>
-        <div class="txt-tags">${esc(tags)}${flags?` · <em>${esc(flags)}</em>`:""} · Comp.: ${esc(d.c||"—")}</div>
+        <div class="txt-tags">${esc(tags)}${flags?` · <em>${esc(flags)}</em>`:""} · Comp.: ${esc(compC(d)||"—")}</div>
         <div class="txt-bod">${esc(d.d||"—")}</div>
       </div>`;
     }).join("");
@@ -5304,7 +5307,7 @@ export default function DnDCreator() {
     }).join("");
 
     // Conjuros tabla pg2
-    const conjOverlay = (char.conjuros||[]).slice(0,30).map((c,i) => {
+    const conjOverlay = ordenarConjuros(char.conjuros).slice(0,30).map((c,i) => {
       const y = 185.2 + i*19.43;
       const datos = CONJUROS_DB.find(x=>x.nombre===c.nombre)||{};
       const v = c.v ?? datos.v;
@@ -5315,7 +5318,7 @@ export default function DnDCreator() {
              ab(esc(datos.t||""), 156, y-3.5, {fs:6.5, w:34, fit:true}) +
              ab(esc(datos.alc||""), 195, y-3.5, {fs:6.5, w:33, fit:true}) + marcas +
              (MATERIALES[c.nombre] && (datos.c||"").includes("M")
-               ? ab(esc(datos.esc||""), 306, y-7.5, {fs:6, w:84, fit:true}) + ab(esc("M: " + MATERIALES[c.nombre]), 306, y-1, {fs:5, w:84, fit:true})
+               ? ab(esc(datos.esc||""), 306, y-7.5, {fs:6, w:84, fit:true}) + ab(esc("M: " + (MATERIALES[c.nombre].length > 62 ? MATERIALES[c.nombre].slice(0, 60).trimEnd() + "… (ver pág. 3)" : MATERIALES[c.nombre])), 306, y-1, {fs:5, w:84, fit:true})
                : ab(esc(datos.esc||""), 306, y-3.5, {fs:6.5, w:84, fit:true}));
     }).join("");
 
@@ -5329,7 +5332,7 @@ export default function DnDCreator() {
     // ── Hoja adicional: ataques y conjuros que no caben en la ficha ─────────────
     const hojaExtra = (() => {
       const ats = char.ataques.slice(6).map(x => vistaAtaque(char, x));
-      const cjs = (char.conjuros||[]).slice(30);
+      const cjs = ordenarConjuros(char.conjuros).slice(30);
       if (!ats.length && !cjs.length) return "";
       const td = 'style="border-bottom:.5pt solid #bbb;padding:1.2mm 1.5mm;vertical-align:top"';
       const th = 'style="border-bottom:1pt solid #7b0000;padding:1mm 1.5mm;text-align:left;font-size:6.5pt;color:#555;text-transform:uppercase"';
