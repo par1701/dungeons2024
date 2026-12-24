@@ -5204,11 +5204,13 @@ export default function DnDCreator() {
     // Dotes nombres cortos
     const dotesNombres = char.dotes.map(d=>d.nombre||d).join("\n");
 
-    // Conjuros: habilidad de conjuración, DC, bonificador
-    const claseMaga  = char.progresion.find(p => ["Mago","Clérigo","Druida","Paladín","Explorador","Pícaro","Hechicero","Brujo","Bardo"].includes(p.clase));
-    const attrConj = {Mago:"int",Clérigo:"sab",Druida:"sab",Paladín:"car",Explorador:"sab",Pícaro:"int",Hechicero:"car",Brujo:"car",Bardo:"car"}[claseMaga?.clase] || "int";
-    const dcConj   = 8 + profV + md(char[attrConj]);
-    const bonConj  = profV + md(char[attrConj]);
+    // Conjuros: se usan los valores de la hoja (calculados o ajustados a mano); sin lanzamiento, quedan en blanco
+    const vAuto = calcularLanzamiento(char).filas.map(f => valoresLanzamiento(char, f)).find(Boolean);
+    const attrConj = ATTRS.find(k => ATTR_NOMBRE[k] === char.conjAttr || k === char.conjAttr) || (vAuto ? ATTRS.find(k => ATTR_NOMBRE[k] === vAuto.nombre) : "") || "";
+    const hayConj  = !!attrConj;
+    const numHoja  = v => { const n = parseInt(String(v ?? "").replace(/[^\d+-]/g, ""), 10); return Number.isFinite(n) ? n : null; };
+    const dcConj   = hayConj ? (numHoja(char.cdConjuro) ?? 8 + profV + md(char[attrConj])) : "";
+    const bonConj  = hayConj ? (numHoja(char.bonusAtaqueConjuro) ?? profV + md(char[attrConj])) : 0;
 
     // Muertes
     const mExitos = (char.muerteExito||0);
@@ -5467,10 +5469,7 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
   <img class="bg" src="${baseURL}/sheet_p2.jpg" alt="">
 
   <!-- Aptitud mágica, modificador, CD y bonificador de ataque -->
-  ${ab(esc({int:"Inteligencia",sab:"Sabiduría",car:"Carisma"}[attrConj]||attrConj), 26, 24, {fs:8, w:105, fit:true})}
-  ${abC(fm(md(char[attrConj])), 30, 59, {fs:13, bold:true})}
-  ${abC(String(dcConj), 30, 86, {fs:13, bold:true})}
-  ${abC(fm(bonConj), 30, 114, {fs:13, bold:true})}
+  ${hayConj ? ab(esc(ATTR_NOMBRE[attrConj]||""), 26, 24, {fs:8, w:105, fit:true}) + abC(fm(md(char[attrConj])), 30, 59, {fs:13, bold:true}) + abC(String(dcConj), 30, 86, {fs:13, bold:true}) + abC(fm(bonConj), 30, 114, {fs:13, bold:true}) : ""}
 
   <!-- ESPACIOS DE CONJURO (col izquierda pg2) -->
   ${slotOverlay}
