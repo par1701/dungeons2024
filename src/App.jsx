@@ -2951,6 +2951,30 @@ const habValor = (char, h) => {
   return base;
 };
 
+// CA: la escrita a mano manda; si no, se calcula con la armadura y el escudo equipados (PHB 2024)
+const calcCAAuto = char => {
+  const mDes = calcMod(char.des), arms = (char.armaduras || []).filter(a => a.equipada);
+  const arm = arms.find(a => a.tipo !== "Escudo"), esc = arms.find(a => a.tipo === "Escudo");
+  const clases = char.progresion.map(p => p.clase), subs = char.progresion.map(p => p.subclase);
+  const bEsc = esc ? 2 + (Number(esc.bonus) || 0) : 0;
+  if (arm) {
+    const n = parseInt(String(arm.caBase), 10) || 10;
+    const dexo = arm.tipo === "Ligera" ? mDes : arm.tipo === "Media" ? Math.min(mDes, 2) : 0;
+    return n + dexo + (Number(arm.bonus) || 0) + bEsc;
+  }
+  let b = 10 + mDes;
+  if (clases.includes("Monje") && !esc) b = 10 + mDes + calcMod(char.sab);
+  else if (clases.includes("Bárbaro")) b = 10 + mDes + calcMod(char.con);
+  else if (clases.includes("Hechicero") && subs.includes("✦ Hechicería Dracónica")) b = 13 + mDes;
+  return b + bEsc;
+};
+const calcCA = char => (char.ca !== "" && char.ca != null && !isNaN(Number(char.ca))) ? Number(char.ca) : calcCAAuto(char);
+// Iniciativa: Des + (Alerta: competencia) o (Acción ingeniosa: ½ competencia)
+const calcIniciativa = char => {
+  const prof = calcProf(nivelTotal(char.progresion));
+  const extra = tieneDote(char, "✦ Alerta") ? prof : tieneAccionIngeniosa(char) ? Math.floor(prof / 2) : 0;
+  return calcMod(char.des) + extra;
+};
 const salvValor = (char, a) =>
   calcMod(char[a]) + (char.salv[a] ? calcProf(nivelTotal(char.progresion)) : 0);
 
@@ -3553,7 +3577,7 @@ function TabCombate({ char, u }) {
     if (esDraconico) return 13 + modDes;
     return 10 + modDes;
   };
-  const caDefecto = calcCADefecto();
+  const caDefecto = calcCAAuto(char);
   const caHint = (() => {
     if (tieneArmaEquipada) return null;
     if (esMonje && !tieneEscudoEquipado) return `10+DES+SAB (Monje)`;
@@ -3598,8 +3622,7 @@ function TabCombate({ char, u }) {
             { label: "Iniciativa", content: (() => {
               const nTotal = nivelTotal(char.progresion);
               const prof   = calcProf(nTotal);
-              const bonusAI = tieneAccionIngeniosa(char) ? Math.floor(prof / 2) : 0;
-              const iniciativa = mod + bonusAI;
+              const iniciativa = calcIniciativa(char), bonusAI = iniciativa - mod;
               return (
                 <div>
                   <div style={{ fontSize: 30, fontWeight: 700, color: P.gold,
@@ -3607,7 +3630,7 @@ function TabCombate({ char, u }) {
                     {fmtBono(iniciativa)}
                   </div>
                   <div style={{ fontSize: 10, color: P.textDim, textAlign: "center" }}>
-                    {bonusAI ? `DES${fmtBono(mod)}+½Prof` : `DES ${fmtBono(mod)}`}
+                    {bonusAI ? `DES${fmtBono(mod)}${tieneDote(char, "✦ Alerta") ? "+Prof" : "+½Prof"}` : `DES ${fmtBono(mod)}`}
                   </div>
                 </div>
               );
@@ -4941,12 +4964,8 @@ export default function DnDCreator() {
       return 10 + md(char.des);
     })();
 
-    const hv = h => {
-      const base = md(char[h.attr]);
-      const b = char.hab[h.id] ? (char.exp[h.id] ? profV * 2 : profV) : 0;
-      return base + b;
-    };
-    const sv = a => md(char[a]) + (char.salv[a] ? profV : 0);
+    const hv = h => habValor(char, h);
+    const sv = a => salvValor(char, a);
     const percPas = 10 + hv(HABS.find(h => h.id === "percepcion"));
     const dadosTxt = dadosGolpeTexto(char.progresion);
 
@@ -5174,17 +5193,7 @@ export default function DnDCreator() {
       .map(p => `${p.clase}${p.subclase?` (${p.subclase})`:""} ${p.niveles}`).join(" / ") || "—";
 
     // CA efectiva
-    const caEfectiva = char.caPersonalizada ?? (() => {
-      const tA = (char.armaduras||[]).some(a=>a.equipada && a.tipo!=="Escudo");
-      const tE = (char.armaduras||[]).some(a=>a.equipada && a.tipo==="Escudo");
-      const cls = char.progresion.map(p=>p.clase);
-      const sub = char.progresion.map(p=>p.subclase);
-      if (tA) return 10 + md(char.des);
-      if (cls.includes("Monje") && !tE) return 10 + md(char.des) + md(char.sab);
-      if (cls.includes("Bárbaro")) return 10 + md(char.des) + md(char.con);
-      if (cls.includes("Hechicero") && sub.includes("✦ Hechicería Dracónica")) return 13 + md(char.des);
-      return 10 + md(char.des);
-    })();
+    const caEfectiva = calcCA(char);
 
     // Dados de golpe gastados
     const dadosGastadosTxt = (() => {
@@ -5411,7 +5420,7 @@ ${cjs.length ? `<div class="txt-h1">Trucos y conjuros preparados (continuación)
 
   <!-- BONIFICADOR, INICIATIVA, VELOCIDAD, TAMAÑO, PERCEPCIÓN PASIVA -->
   ${abC(profStr, 56, 148, {fs:18, bold:true})}
-  ${abC(fm(md(char.des)), 262, 140, {fs:16, bold:true})}
+  ${abC(fm(calcIniciativa(char)), 262, 140, {fs:16, bold:true})}
   ${abC(velStr, 357, 140, {fs:11, bold:true})}
   ${abC(tamStr, 451, 140, {fs:12, bold:true})}
   ${abC(String(percPas), 547, 140, {fs:14, bold:true})}
